@@ -1,0 +1,4 @@
+{
+  "project": "Harness Sandbox",
+  "workers": ["node", "python", "kali"]
+}

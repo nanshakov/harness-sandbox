@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!images/
+!images/*.txt
+!runtime/
+!runtime/*.mjs
+!runtime/*.md

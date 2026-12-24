@@ -1,0 +1,12 @@
+{
+  "mode": "public",
+  "domains": [
+    "registry.npmjs.org",
+    "github.com",
+    "codeload.github.com",
+    "raw.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "nodejs.org"
+  ]
+}

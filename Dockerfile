@@ -1,0 +1,109 @@
+ARG TOOL_BASE=node:24-trixie-slim
+FROM node:24-trixie-slim AS base
+RUN install -d -o 1000 -g 1000 /links/web /links/model /links/tools /home/node/workspace
+
+FROM base AS dsh
+WORKDIR /opt/harness
+RUN --mount=type=cache,target=/root/.npm \
+    npm install --no-audit --no-fund --ignore-scripts --fetch-retries=3 @deepseek-ai/dsh@0.3.0-rc.4
+
+FROM base AS node-tools
+COPY images/node.txt /opt/packages.txt
+RUN apt-get -o Acquire::Retries=3 update && \
+    xargs apt-get install -y --no-install-recommends </opt/packages.txt && \
+    rm -rf /var/lib/apt/lists/*
+
+FROM kalilinux/kali-rolling AS kali-tools
+COPY --from=base /usr/local/ /usr/local/
+COPY images/kali.txt /opt/packages.txt
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    apt-get -o Acquire::Retries=3 update && \
+    apt-cache dumpavail | sed -n 's/^Package: //p' | LC_ALL=C sort -u > /opt/kali-packages.txt && \
+    test -s /opt/kali-packages.txt && \
+    DEBIAN_FRONTEND=noninteractive xargs apt-get -o Acquire::Retries=4 install -y --no-install-recommends libstdc++6 ca-certificates </opt/packages.txt && \
+    rm -rf /var/lib/apt/lists/* && \
+    useradd --uid 1000 --create-home --shell /bin/bash node && \
+    install -d -o 1000 -g 1000 /links/web /links/model /links/tools /home/node/workspace && node -v
+
+FROM base AS gateway
+RUN install -d -o 1000 -g 1000 /links/pypi /links/egress
+COPY runtime/gateway.mjs runtime/network.mjs runtime/egress.mjs runtime/relay.mjs runtime/limits.mjs /opt/box/
+USER 1000:1000
+CMD ["node", "/opt/box/gateway.mjs"]
+
+FROM dsh AS harness
+COPY images/harness.txt /opt/harness-packages.txt
+RUN apt-get -o Acquire::Retries=3 update && \
+    DEBIAN_FRONTEND=noninteractive xargs apt-get install -y --no-install-recommends </opt/harness-packages.txt && \
+    rm -rf /var/lib/apt/lists/* && install -d -o 1000 -g 1000 /links/egress
+ENV PATH="$PATH:/home/node/workspace/bin:/home/node/workspace/packages/bin" \
+    NPM_CONFIG_PREFIX=/home/node/workspace/packages \
+    NPM_CONFIG_CACHE=/home/node/workspace/.cache/npm \
+    XDG_CACHE_HOME=/home/node/workspace/.cache \
+    NPM_CONFIG_AUDIT=false NPM_CONFIG_FUND=false
+COPY runtime/ /opt/box/
+RUN chmod 755 /opt/box/envtool.mjs && ln -s /opt/box/envtool.mjs /usr/local/bin/envtool
+ENV HOME=/home/node DSH_HOME=/home/node/.dsh
+USER 1000:1000
+WORKDIR /home/node/workspace
+CMD ["node", "/opt/box/agent.mjs"]
+
+# Workers never include the Harness package or its configuration.
+FROM node-tools AS node-worker
+RUN install -d -o 1000 -g 1000 /work && usermod -d /work/.home node
+COPY runtime/worker.mjs runtime/limits.mjs runtime/catalog.mjs runtime/relay.mjs runtime/rpc.mjs runtime/ready.mjs /opt/box/
+USER 1000:1000
+WORKDIR /work
+CMD ["node", "/opt/box/worker.mjs"]
+
+FROM kali-tools AS kali-worker
+# The packaged wrapper changes to /usr/share/jadx/bin before resolving paths.
+RUN ln -s /usr/share/jadx/bin/jadx /usr/local/bin/jadx
+RUN install -d -o 1000 -g 1000 /work && usermod -d /work/.home node
+COPY runtime/worker.mjs runtime/limits.mjs runtime/catalog.mjs runtime/relay.mjs runtime/rpc.mjs runtime/ready.mjs /opt/box/
+USER 1000:1000
+WORKDIR /work
+CMD ["node", "/opt/box/worker.mjs"]
+
+FROM python:3.11-slim AS python-dev
+RUN apt-get -o Acquire::Retries=3 update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      build-essential git libffi-dev libssl-dev pkg-config ripgrep ca-certificates && \
+    rm -rf /var/lib/apt/lists/* && \
+    useradd --uid 1000 --home-dir /work/.home --no-create-home --shell /bin/bash developer && \
+    install -d -o 1000 -g 1000 /work /links/tools /links/pypi
+COPY images/python.txt /opt/python.txt
+RUN python -m pip download --only-binary=:all: --no-cache-dir -d /opt/wheels -r /opt/python.txt && \
+    python -m pip install --no-index --no-cache-dir --no-compile --find-links=/opt/wheels -r /opt/python.txt && \
+    python -m pip check && python -m pip freeze --all > /opt/python-installed.txt
+
+FROM python-dev AS python-worker
+COPY --from=base /usr/local/bin/node /opt/box/node
+# Console scripts from the system site should see the active venv's packages.
+RUN /opt/box/node -v && python - <<'PY'
+from importlib.metadata import entry_points
+from pathlib import Path
+for entry in entry_points(group="console_scripts"):
+    path = Path("/usr/local/bin") / entry.name
+    if path.is_file() and not path.is_symlink():
+        with path.open("rb") as stream:
+            if stream.readline().rstrip().startswith(b"#!/usr/local/bin/python"):
+                script = stream.read()
+                path.write_bytes(b"#!/usr/bin/env python\n" + script)
+PY
+COPY runtime/python.mjs runtime/worker.mjs runtime/limits.mjs runtime/catalog.mjs runtime/relay.mjs runtime/rpc.mjs runtime/ready.mjs /opt/box/
+ENV VIRTUAL_ENV=/work/.venv PATH=/work/.venv/bin:$PATH PIP_FIND_LINKS=/opt/wheels PIP_DISABLE_PIP_VERSION_CHECK=1
+USER 1000:1000
+WORKDIR /work
+CMD ["/opt/box/node", "/opt/box/python.mjs"]
+
+# Optional trusted glibc image with libstdc++ and a POSIX shell.
+FROM ${TOOL_BASE} AS external-worker
+USER 0:0
+COPY --from=base /usr/local/bin/node /opt/box/node
+RUN mkdir -p /work /links/tools && chown 1000:1000 /work /links/tools && /opt/box/node -v
+COPY runtime/worker.mjs runtime/limits.mjs runtime/catalog.mjs runtime/relay.mjs runtime/rpc.mjs runtime/ready.mjs /opt/box/
+USER 1000:1000
+WORKDIR /work
+ENTRYPOINT ["/opt/box/node", "/opt/box/worker.mjs"]
+CMD []

@@ -1,0 +1,301 @@
+import { readLimits } from './runtime/limits.mjs'
+import { environments, toolServices } from './environments.mjs'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, openSync, closeSync, fstatSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { configPath, mountsFor, printMounts, sendDirectory } from './workspace.mjs'
+import { basename } from 'node:path'
+import { createInterface } from 'node:readline/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
+
+const cwd = import.meta.dirname
+const keyPath = process.env.STRATA_KEY_FILE
+const box = 'harness'
+let project = 'default'
+const limits = () => readLimits()
+
+function command(bin, args, { quiet, input, fd, env, timeout } = {}) {
+  const result = spawnSync(bin, args, {
+    cwd, input, encoding: 'utf8', windowsHide: true, timeout, env,
+    stdio: [fd ?? (input === undefined ? 'ignore' : 'pipe'), quiet ? 'pipe' : 'inherit', 'inherit'],
+  })
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error(bin + ' завершился с кодом ' + result.status)
+  return result.stdout?.trim()
+}
+
+function composeArgs() {
+  const name = project === 'default' ? 'harness-sandbox' : 'harness-sandbox-' + project
+  return ['compose', '-p', name, '-f', 'compose.yaml']
+}
+function compose(args, opts = {}) {
+  // Leave stdin free for imports and forwarding the gateway key.
+  if (['ls', 'port'].includes(args[0]) || (args[0] === 'exec' && !args[2]?.endsWith('-tools'))) {
+    return command('docker', [...composeArgs(), ...args], opts)
+  }
+  const graph = toolServices(environments())
+  if (opts.mounts?.harness) graph.services.harness.volumes.push(...opts.mounts.harness.volumes)
+  const input = JSON.stringify(graph).replaceAll('$', () => '$$')
+  return command('docker', [...composeArgs(), '-f', '-', ...args], { ...opts, input })
+}
+function exec(box, args, opts) {
+  return compose(['exec', '-T', box, ...args], opts)
+}
+function selectProject(name) {
+  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(name)) throw new Error('В названии допустимы a-z, 0-9 и дефис, до 32 символов')
+  project = name
+}
+function ensureDocker() {
+  const state = spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], { windowsHide: true, timeout: limits().dockerInfoSeconds * 1000 })
+  if (state.error?.code === 'ENOENT') throw new Error('Не найден Docker Desktop')
+  if (state.status !== 0) command('docker', ['desktop', 'start'], { timeout: limits().dockerStartSeconds * 1000 })
+}
+function key() {
+  const value = process.env.STRATA_API_KEY ?? (keyPath ? readFileSync(keyPath, 'utf8').trim() : '')
+  if (/[^\x21-\x7E]/.test(value)) throw new Error('Проверьте формат ключа Strata')
+  return value
+}
+async function modelStatus() {
+  try {
+    const apiKey = key()
+    const headers = apiKey ? { authorization: 'Bearer ' + apiKey } : {}
+    const res = await fetch('http://127.0.0.1:8091/v1/models', { headers, signal: AbortSignal.timeout(limits().statusSeconds * 1000), redirect: 'error' })
+    if (!res.ok) return 'HTTP ' + res.status
+    return (await res.json()).data.map(model => model.id).join(', ') || 'нет загруженных моделей'
+  } catch { return 'нет ответа на порту 8091' }
+}
+function connectModel() {
+  // The key never appears in compose configuration, command arguments or agent volumes.
+  exec('gateway', ['node', '-e', "const fs=require('node:fs');fs.writeFileSync('/tmp/strata.key',fs.readFileSync(0),{mode:0o600})"], { input: key() + '\n' })
+}
+async function openHarness(open) {
+  const mapping = compose(['port', 'gateway', '3082'], { quiet: true })
+  if (!/^127\.0\.0\.1:\d+$/.test(mapping)) throw new Error('Не удалось определить локальный порт')
+  const base = 'http://' + mapping + '/'
+  const token = exec(box, ['cat', '/tmp/harness-token'], { quiet: true })
+  if (!/^[\w.-]+$/.test(token)) throw new Error('Harness ещё не готов')
+  const url = base + '?token=' + token
+  const resp = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(limits().loginSeconds * 1000) })
+  if (![302, 303].includes(resp.status) || !resp.headers.has('set-cookie')) throw new Error('Вход в Harness не прошёл, HTTP ' + resp.status)
+  console.log(box + ' · ' + base + '  (вход через меню)')
+  if (open) {
+    command('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:HARNESS_LOGIN'], {
+      env: { ...process.env, HARNESS_LOGIN: url },
+    })
+  }
+}
+function stopDetached() {
+  const name = composeArgs()[2]
+  const active = new Set(Object.keys(toolServices(environments()).services))
+  const rows = command('docker', ['ps', '--filter', 'label=com.docker.compose.project=' + name,
+    '--format', '{{.ID}} {{.Label "com.docker.compose.service"}}'], { quiet: true })
+  for (const row of rows.split('\n')) {
+    const [id, service] = row.trim().split(' ')
+    if (service?.endsWith('-tools') && !active.has(service)) {
+      console.log('Останавливаю отключённую службу', service, 'с сохранением томов')
+      command('docker', ['stop', id])
+    }
+  }
+}
+async function start(open) {
+  const mounts = mountsFor(project)
+  printMounts(mounts)
+  ensureDocker()
+  stopDetached()
+  compose(['up', '-d', '--wait', '--wait-timeout', String(limits().composeSeconds), 'harness'], { mounts })
+  connectModel()
+  await openHarness(open)
+  console.log('Strata · ' + await modelStatus())
+  const boxes = JSON.parse(exec(box, ['envtool', 'boxes'], { quiet: true }))
+  for (const item of boxes) console.log(item.box, '·', item.error || item.count + ' команд', item.workspace || '')
+}
+function importFile(path) {
+  if (!path?.trim()) throw new Error('Укажите путь к файлу или папке')
+  path = realpathSync.native(path)
+  if (statSync(path).isDirectory()) return sendDirectory(path, box, composeArgs())
+  const name = basename(path)
+  if (['host', 'tools', '.envtool', 'bin', 'src', 'downloads', 'packages', '.cache'].includes(name)) throw new Error('Имя зарезервировано')
+  const fd = openSync(path, 'r')
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error('Выберите обычный файл')
+    exec(box, ['node', '-e', "const fs=require('node:fs'); const {pipeline}=require('node:stream/promises'); pipeline(process.stdin,fs.createWriteStream(process.argv[1],{flags:'wx',mode:0o600})).catch(e=>{console.error(e.message);process.exitCode=1})", '--', name], { fd })
+    console.log('Файл передан в ' + box + ' · /home/node/workspace/' + name)
+  } finally { closeSync(fd) }
+}
+async function findTools(ask) {
+  const box = await ask('Окружение (' + Object.keys(environments()).join(', ') + ')')
+  if (!Object.hasOwn(environments(), box)) throw new Error('Нет такого окружения')
+  const query = await ask('Название команды, пакет или слово по-английски. Enter для всех')
+  const result = JSON.parse(exec('harness', ['envtool', ...(query ? ['search', box, query] : ['list', box])], { quiet: true }))
+  if (!query) return console.log(box, '·', result.count, 'команд\n' + result.tools.join('  '))
+  for (const item of result.matches) {
+    console.log(item.name, '·', item.package || item.path, item.version || '', item.description || '')
+  }
+  console.log('Показано', result.matches.length, 'из', result.total)
+}
+function listPackages(query) {
+  const running = compose(['ps', '--status', 'running', '--services'], { quiet: true }).split(/\s+/)
+  const service = ['kali-tools'].find(item => running.includes(item))
+  if (!service) throw new Error('Сначала подключите Kali и запустите Harness')
+  // Query the build-time repository snapshot without adding network access.
+  exec(service, ['node', '-e', [
+    "const query = process.argv[1]?.toLowerCase() || '';",
+    "const all = require('node:fs').readFileSync('/opt/kali-packages.txt', 'utf8').trim().split('\\n');",
+    "const results = all.filter(s => s.includes(query));",
+    "const rows=JSON.parse(process.env.BOX_LIMITS).packageRows;",
+    "console.log('Репозиторий Kali на момент сборки ·', all.length, 'пакетов · найдено', results.length);",
+    "console.log(results.slice(0, rows).join('  '));",
+    "if (results.length>rows) console.log('Показаны первые '+rows+'. Уточните запрос.');",
+  ].join('\n'), '--', query || ''])
+}
+async function showHistory(ask) {
+  const raw = exec(box, ['envtool', 'history'], { quiet: true })
+  if (!raw) return console.log('В этом окружении пока нет вызовов.')
+  const jobs = raw.split(/\r?\n/).map(line => JSON.parse(line))
+  for (const [i, job] of jobs.entries()) {
+    const time = new Date(job.startedAt).toLocaleString('ru-RU')
+    const status = job.exitCode === null ? 'нет итогового статуса' : job.exitCode === 0 ? 'OK' : 'ошибка ' + job.exitCode
+    console.log(String(i + 1).padStart(3), time, job.box, job.tool, JSON.stringify(job.file), '·', status, '·', job.durationMs == null ? '' : job.durationMs + ' мс')
+  }
+  const answer = await ask('Номер строки или ID, Enter для выхода')
+  if (!answer) return
+  const id = /^\d+$/.test(answer) ? jobs[Number(answer) - 1]?.id : answer
+  if (!id) throw new Error('В журнале нет строки с таким номером')
+  exec(box, ['envtool', 'logs', id])
+}
+async function launchModel() {
+  if (!process.env.MODEL_ID) throw new Error('Для запуска Strata задайте MODEL_ID в PowerShell')
+  console.log('Запускаю Strata · ' + process.env.MODEL_ID)
+  command('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'start-model.ps1'], {
+    env: { ...process.env, STRATA_API_KEY: key() }, timeout: limits().modelStartSeconds * 1000,
+  })
+  for (let i = 0; i < limits().modelChecks; i++) {
+    const status = await modelStatus()
+    if (status.split(', ').includes(process.env.MODEL_ID)) return console.log('Strata · ' + status)
+    await sleep(1000)
+  }
+  throw new Error('Модель ещё не отвечает на порту 8091')
+}
+function clearWslCache() {
+  const active = command('wsl.exe', ['--list', '--running', '--quiet'], { quiet: true, timeout: limits().wslProbeSeconds * 1000 })
+  if (!active.replaceAll('\0', '').split(/\s+/).includes('docker-desktop')) {
+    throw new Error('docker-desktop не запущен. Сброс пропущен.')
+  }
+  const wsl = ['-d', 'docker-desktop', '-u', 'root', '--']
+  function cacheGiB() {
+    const info = command('wsl.exe', [...wsl, 'cat', '/proc/meminfo'], { quiet: true })
+    const values = [...info.matchAll(/^(?:Cached|Buffers|SReclaimable):\s+(\d+)/gm)]
+    return (values.reduce((sum, match) => sum + Number(match[1]), 0) / 1048576).toFixed(2)
+  }
+  const before = cacheGiB()
+  command('wsl.exe', [...wsl, 'sh', '-c', 'sync && echo 3 > /proc/sys/vm/drop_caches'])
+  console.log('Кэш и буферы всей WSL, ГиБ · ' + before + ' → ' + cacheGiB())
+}
+function editConfig(path) {
+  const editor = spawn('notepad.exe', [path], { cwd, stdio: 'ignore', detached: true })
+  editor.on('error', err => console.error(err.message))
+  editor.unref()
+}
+async function menu() {
+  const rl = createInterface({ input: process.stdin, output: process.stdout })
+  const lines = rl[Symbol.asyncIterator]()
+  const ask = async text => {
+    process.stdout.write(text + '  › ')
+    const { value, done } = await lines.next()
+    if (done) return '0'
+    return value.trim()
+  }
+  try {
+    for (;;) {
+      console.log('\n  DeepSeek Harness     /     ' + project + '\n  Strata · ' + await modelStatus())
+      console.log([
+        '', '  1  Открыть Harness        2  Подключённые окружения',
+        '  3  Настроить контейнеры с инструментами',
+        '  4  Выбрать проект        5  Импорт           6  Журнал вызовов',
+        '  7  Состояние Docker      8  Пересобрать      9  Остановить проект',
+        '  M  Запустить локальную модель Strata   0  Выйти из меню',
+        '  C  Сбросить файловый кэш всей WSL без перезапуска',
+        '  T  Найти команды         P  Настроить подключения файлов и папок',
+        '  L  Глобальные лимиты     H  Документация HTML',
+        '  N  Сетевой доступ Harness для загрузок и установки программ',
+        '  K  Поиск в репозитории пакетов Kali на момент сборки',
+        '',
+      ].join('\n'))
+      try {
+        const action = (await ask('Выбор')).toLowerCase()
+        if (action === '0') break
+        if (action === '1') await start(true)
+        else if (action === '2') exec(box, ['envtool', 'boxes'])
+        else if (action === '3') {
+          console.log('После изменения набора образов выберите 8 и затем 1.')
+          editConfig(process.env.BOX_ENVIRONMENTS || 'environments.json')
+        }
+        else if (action === '4') {
+          ensureDocker()
+          compose(['ls', '-a', '--filter', 'name=^harness-sandbox'])
+          selectProject((await ask('Имя проекта, Enter для default')) || 'default')
+        } else if (action === '5') {
+          await importFile((await ask('Путь к файлу или папке на Windows')).replace(/^"(.*)"$/, '$1'))
+        } else if (action === '6') await showHistory(ask)
+        else if (action === '7') { ensureDocker(); compose(['ps', '-a']) }
+        else if (action === '8') { ensureDocker(); compose(['build']) }
+        else if (action === '9') compose(['stop'])
+        else if (action === 'l' || action === 'д') {
+          console.log('Измените value в limits.json. Сохраните файл и выберите 1 после завершения заданий.')
+          editConfig('limits.json')
+        }
+        else if (action === 'n' || action === 'т') {
+          console.log('Режимы HTTPS · public, allowlist (точные имена из domains), off. Сохраните и выберите 1.')
+          editConfig(process.env.BOX_NETWORK || 'network.json')
+        }
+        else if (action === 'm') await launchModel()
+        else if (action === 't' || action === 'е') await findTools(ask)
+        else if (action === 'k' || action === 'л') listPackages(await ask('Часть имени пакета'))
+        else if (action === 'p' || action === 'з') {
+          if (!existsSync(configPath)) writeFileSync(configPath, JSON.stringify({ [project]: { harness: [] } }, null, 2), { flag: 'wx' })
+          console.log('Пример в workspace.example.json. После сохранения выберите 1. Режим rw изменяет оригиналы!')
+          editConfig(configPath)
+        }
+        else if (action === 'c' || action === 'с') clearWslCache()
+        else if (action === 'h' || action === 'р') {
+          command('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath (Resolve-Path -LiteralPath ./Guide.html).Path'])
+        }
+      } catch (error) { console.error(error.message) }
+    }
+  } finally { rl.close() }
+}
+async function main([action, ...args]) {
+  selectProject(process.env.BOX_PROJECT || 'default')
+  if (!action) return menu()
+  if (action === 'start' || action === 'open') return start(action === 'open')
+  if (action === 'limits') return console.log(limits())
+  if (action === 'apply-wsl') {
+    const { wslMemoryGiB, wslSwapGiB } = limits()
+    return command('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', 'apply-wsl.ps1', '-MemoryGiB', String(wslMemoryGiB), '-SwapGiB', String(wslSwapGiB)])
+  }
+  if (action === 'model') return launchModel()
+  if (action === 'clear-cache') return clearWslCache()
+  if (action === 'packages') return listPackages(args[0])
+  if (action === 'mounts') {
+    const services = mountsFor(project)
+    if (!Object.keys(services).length) console.log('Подключения Windows для проекта не заданы')
+    return printMounts(services)
+  }
+  if (action === 'status') { console.log('Strata · ' + await modelStatus()); return compose(['ps', '-a']) }
+  if (action === 'stop') return compose(['stop'])
+  if (action === 'build') {
+    const table = environments()
+    const services = args.map(name => {
+      if (['harness', 'gateway'].includes(name)) return name
+      if (!Object.hasOwn(table, name)) throw new Error('Нет такого окружения · ' + name)
+      return name + '-tools'
+    })
+    ensureDocker()
+    return compose(['build', ...services])
+  }
+  if (action === 'config') return compose(['config'], { mounts: mountsFor(project) })
+  if (action === 'import') return importFile(args[0])
+  if (action === 'tool') return exec(box, ['envtool', ...args])
+  throw new Error('start, open, model, status, build, stop, clear-cache, limits, apply-wsl, config, mounts, packages NAME, import PATH, tool ...')
+}
+main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1 })

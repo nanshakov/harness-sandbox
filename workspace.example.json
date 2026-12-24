@@ -1,0 +1,12 @@
+{
+  "default": {
+    "harness": [
+      { "source": "D:/dev/my-project", "as": "project", "mode": "ro" },
+      { "source": "D:/Lab/sample.apk", "as": "sample.apk" },
+      { "source": "D:/Lab/Reports", "as": "reports", "mode": "rw" }
+    ]
+  },
+  "lab": {
+    "harness": []
+  }
+}

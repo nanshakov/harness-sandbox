@@ -1,0 +1,12 @@
+file
+jq
+unzip
+poppler-utils
+python3
+git
+ripgrep
+apktool
+jadx
+apksigner
+zipalign
+aapt

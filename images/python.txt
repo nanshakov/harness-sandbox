@@ -1,0 +1,26 @@
+# Available globally and as wheels for isolated offline environments.
+pip>=24,<27
+setuptools>=75,<82
+wheel>=0.45,<1
+build>=1.2,<2
+virtualenv>=20.28,<21
+
+ruff>=0.10,<1
+black>=25,<27
+isort>=6,<9
+mypy>=1.15,<3
+pylint>=3.3,<5
+
+pytest>=8.3,<10
+pytest-cov>=6,<9
+pytest-asyncio>=0.25,<2
+
+requests>=2.32,<3
+types-requests
+httpx>=0.28,<1
+PyYAML>=6,<7
+types-PyYAML
+python-dotenv>=1,<2
+pydantic>=2,<3
+rich>=13
+typer>=0.15,<1

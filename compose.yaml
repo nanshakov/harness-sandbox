@@ -1,0 +1,37 @@
+name: harness-sandbox
+x-common: &common
+  init: true
+  read_only: true
+  user: "1000:1000"
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  gateway:
+    <<: *common
+    build: {context: ., target: gateway}
+    ports:
+      - "127.0.0.1::3082"
+    volumes:
+      - node-web:/links/web:ro
+      - model:/links/model
+
+  harness:
+    <<: *common
+    network_mode: none
+    environment:
+      MODEL_ID: ${MODEL_ID:-local-model}
+    build: {context: ., target: harness}
+    depends_on:
+      gateway: {condition: service_started}
+    volumes:
+      # Persistent Harness home and private web socket.
+      - node-home:/home/node
+      - node-web:/links/web
+      - model:/links/model:ro
+
+# manager.mjs adds an isolated service and two volumes per environments.json entry.
+volumes:
+  node-home:
+  node-web:
+  model:

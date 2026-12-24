@@ -1,0 +1,29 @@
+import { readFileSync } from 'node:fs'
+
+export function readLimits() {
+  const groups = JSON.parse(readFileSync(new URL('../limits.json', import.meta.url), 'utf8').replace(/^\uFEFF/, ''))
+  const L = Object.create(null)
+  for (const settings of Object.values(groups)) {
+    for (const [k, item] of Object.entries(settings)) {
+      const n = item?.value
+      const min = ['toolSeconds', 'previewKiB', 'wslSwapGiB', 'specMinP'].includes(k) ? 0 : k === 'cpuCores' ? 0.01 : 1
+      if (k in L || !Number.isFinite(n) || n < min || n > 2147483 ||
+          (!['cpuCores', 'specMinP'].includes(k) && !Number.isInteger(n))) {
+        throw new Error('limits.json · недопустимое или повторное значение ' + k)
+      }
+      L[k] = n
+    }
+  }
+  for (const key of ["toolSeconds","bashSeconds","bashMaxSeconds","parallelJobs","previewKiB","historyRows","uploadMiB","uploadSeconds","argCount","argKiB","frameKiB","harnessMiB","workerMiB","gatewayMiB","cpuCores","pids","tmpMiB","dockerLogMiB","dockerLogFiles","catalogSeconds","searchChars","searchRows","featuredRows","packageRows","workerConnections","gatewayConnections","relayConnections","upstreamSeconds","contextTokens","replyTokens","modelSlots","kvTokens","cacheMiB","cacheMinTokens","specTokens","specMinP","wslMemoryGiB","wslSwapGiB","dockerInfoSeconds","dockerStartSeconds","composeSeconds","loginSeconds","statusSeconds","modelStartSeconds","modelChecks","wslProbeSeconds","healthSeconds","healthStartupSeconds","healthInitialSeconds","healthTimeoutSeconds","healthRetries"]) {
+    if (!(key in L)) throw new Error('limits.json · отсутствует ' + key)
+  }
+  if (L.bashMaxSeconds < L.bashSeconds) throw new Error('bashMaxSeconds < bashSeconds')
+  if (L.workerConnections <= L.parallelJobs) throw new Error('workerConnections должен быть больше parallelJobs')
+  if (L.frameKiB < 128) throw new Error('Минимальный frameKiB равен 128')
+  if (L.specMinP > 1 || L.contextTokens < 1024 || L.replyTokens >= L.contextTokens) throw new Error('Проверьте specMinP, contextTokens и replyTokens')
+  return L
+}
+
+// Compose supplies the same numeric snapshot to all services. Host-only
+// configuration files and their paths are never mounted in a container.
+export const L = process.env.BOX_LIMITS ? JSON.parse(process.env.BOX_LIMITS) : null
