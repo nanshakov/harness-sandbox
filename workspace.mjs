@@ -3,6 +3,7 @@ import { basename, isAbsolute, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { pipeline } from 'node:stream/promises'
 import { once } from 'node:events'
+import { assertPrivate } from './snapshots/state.mjs'
 
 const root = import.meta.dirname
 export const configPath = resolve(root, process.env.BOX_WORKSPACE_CONFIG || 'workspace.local.json')
@@ -34,6 +35,7 @@ export function validateMounts(project, data) {
         throw new Error('Укажите абсолютный путь source, при необходимости as и mode')
       }
       const source = realpathSync.native(item.source)
+      assertPrivate(source)
       const info = statSync(source)
       if (!info.isFile() && !info.isDirectory()) throw new Error('Нужен файл или папка')
       const name = item.as ?? basename(source)

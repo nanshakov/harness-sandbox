@@ -29,7 +29,7 @@ const reports = await Promise.all(boxes.map(async box => {
 startScheduler(reports)
 const instructions = formatPrompt(readFileSync(new URL('./instructions.md', import.meta.url), 'utf8'), reports, L, 'en', network)
 const config = [
-  { id: 'system-prompt', config: { personaSuffix: instructions } },
+  { insert: [{ id: 'harness-environments', name: '/opt/box/environment-plugin.mjs', config: { instructions } }] },
   { id: 'ui-sidebar-browser', disabled: false },
   { id: 'bash-sandbox', config: { timeoutMs: L.bashSeconds * 1000, maxTimeoutMs: L.bashMaxSeconds * 1000 } },
   { id: 'llm-pi-ai', config: { providers: { strata: {

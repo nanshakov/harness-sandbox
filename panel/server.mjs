@@ -7,10 +7,12 @@ import { readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs'
 import { readLimits } from '../runtime/limits.mjs'
 import { openLocal } from './platform.mjs'
 import { dispatch } from './actions.mjs'
+import { startSchedules } from '../snapshots/scheduler.mjs'
 
 const host='127.0.0.1'
 const resources=new Map([
   ['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/app.css',['app.css','text/css']],
+  ['/snapshot-ui.js',['snapshot-ui.js','text/javascript']],
   ['/icons.svg',['icons.svg','image/svg+xml']],['/stack.svg',['stack.svg','image/svg+xml']],
   ['/Guide.html',['../Guide.html','text/html']],['/Roadmap.html',['../Roadmap.html','text/html']],
 ])
@@ -65,6 +67,7 @@ export async function startPanel(port=readLimits().panelPort,token=randomBytes(3
   })
   await new Promise((ok,fail)=>server.once('error',fail).listen(port,host,ok))
   address=host+':'+server.address().port
+  server.once('close',startSchedules())
   return {server,instance,token,url:'http://'+address+'/'}
 }
 

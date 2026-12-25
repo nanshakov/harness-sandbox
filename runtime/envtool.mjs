@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { L } from './limits.mjs'
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, realpath } from 'node:fs/promises'
 import { constants, createReadStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
-import { resolve } from 'node:path'
+import { resolve, relative, sep as separator } from 'node:path'
 import { boxes, request, validArgs, seconds } from './rpc.mjs'
 import { execute, control, listJobs, monitor, workspace, folder } from './jobs.mjs'
 const print = data => console.log(JSON.stringify(data, null, 2))
@@ -16,6 +16,22 @@ async function main(args) {
     else timeout = seconds(args.shift())
   }
   const [target, tool, ...rest] = args
+  if (target === '--files') {
+    const [path='.',start='0'] = rest
+    const offset = Number(start)
+    if (!boxes.includes(tool) || rest.length>2 || !/^\d+$/.test(start) || !Number.isSafeInteger(offset)) {
+      throw new Error('envtool --files BOX [DIRECTORY [OFFSET]]')
+    }
+    const root = workspace + 'tools/' + tool
+    const pathOnHarness = await realpath(resolve(root,path))
+    if (pathOnHarness !== root && !pathOnHarness.startsWith(root+separator)) throw new Error('Use a directory inside the shared worker folder')
+    const entries = await readdir(pathOnHarness,{withFileTypes:true})
+    const files = entries.slice(offset,offset+L.searchRows).map(e=>({
+      name:e.name, type:e.isDirectory()?'directory':e.isFile()?'file':e.isSymbolicLink()?'link':'other',
+    }))
+    return print({box:tool,pathOnHarness,pathOnWorker:resolve('/work',relative(root,pathOnHarness)),
+      files,nextOffset:offset+files.length<entries.length?offset+files.length:null})
+  }
   if (background && !boxes.includes(target)) throw new Error('Expected BOX after --background')
   if (target === 'boxes' || (target === 'list' && !tool)) {
     return print(await Promise.all(boxes.map(async box => {
@@ -39,7 +55,7 @@ async function main(args) {
     console.log('envtool boxes | list BOX | search [BOX] QUERY | info BOX NAME | [--timeout SECONDS] BOX NAME [FILE] [-- ARG ...] | history | logs ID [stdout|stderr]')
     console.log('envtool run --background [--timeout SECONDS] BOX NAME [FILE] [-- ARG ...] | jobs | status ID | wait ID | cancel ID | retry ID | logs ID [stdout|stderr] --follow')
     console.log('envtool cleanup jobs|history|all [--days N] [--id UUID] [--before ISO] [--apply] (preview by default)')
-    console.log('The worker runs in /work, shared with /home/node/workspace/tools/BOX.')
+    console.log('envtool --files BOX [DIRECTORY [OFFSET]] · /work is shared with /home/node/workspace/tools/BOX.')
     console.log('The file is appended to the arguments unless a separate {file} argument is present.')
     return
   }

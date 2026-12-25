@@ -8,6 +8,7 @@ import { parseBlocks } from './runtime/browser-profiles.mjs'
 import { basename, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { applyVolumes, composeName, journalFor, locked, saveState, state } from './snapshots/state.mjs'
 
 const cwd = import.meta.dirname
 const keyPath = process.env.STRATA_KEY_FILE
@@ -26,7 +27,7 @@ function command(bin, args, { quiet, input, fd, env, timeout } = {}) {
 }
 
 function composeArgs() {
-  const name = project === 'default' ? 'harness-sandbox' : 'harness-sandbox-' + project
+  const name = composeName(project)
   return ['compose', '-p', name, '-f', 'compose.yaml']
 }
 function compose(args, opts = {}) {
@@ -35,6 +36,7 @@ function compose(args, opts = {}) {
     return command('docker', [...composeArgs(), ...args], opts)
   }
   const graph = toolServices(environments())
+  if (args[0] !== 'build') applyVolumes(graph, project)
   if (opts.mounts?.harness) graph.services.harness.volumes.push(...opts.mounts.harness.volumes)
   const input = JSON.stringify(graph).replaceAll('$', () => '$$')
   return command('docker', [...composeArgs(), '-f', '-', ...args], { ...opts, input })
@@ -96,11 +98,20 @@ function stopDetached() {
   }
 }
 async function start(open) {
+  return locked(async () => {
+    if (existsSync(journalFor(project))) throw Error('Сначала выполните snapshot recover')
+    return startLocked(open)
+  })
+}
+async function startLocked(open) {
   const mounts = mountsFor(project)
   printMounts(mounts)
   ensureDocker()
   stopDetached()
-  compose(['up', '-d', '--wait', '--wait-timeout', String(limits().composeSeconds), 'harness'], { mounts })
+  const snapshot = state(project)
+  if (snapshot.pending) await (await import('./snapshots/docker.mjs')).assertStopped(composeName(project))
+  compose(['up', '-d', ...(snapshot.pending ? ['--force-recreate'] : []), '--wait', '--wait-timeout', String(limits().composeSeconds), 'harness'], { mounts })
+  if (snapshot.pending) saveState(project,{...snapshot,pending:false})
   connectModel()
   await openHarness(open)
   console.log('Strata · ' + await modelStatus())
@@ -278,6 +289,7 @@ async function menu() {
         '  N  Сетевой доступ Harness и Chromium для загрузок и установки программ',
         '  B  Cookies Chromium      J  Фоновые задания',
         '  D  Очистить задания, журнал и операции панели',
+        '  S  Снапшоты проекта и окружений',
         '  K  Поиск в репозитории пакетов Kali на момент сборки',
         '',
       ].join('\n'))
@@ -299,7 +311,20 @@ async function menu() {
         } else if (action === '6') await showHistory(ask)
         else if (action === '7') { ensureDocker(); compose(['ps', '-a']) }
         else if (action === '8') { ensureDocker(); compose(['build']) }
-        else if (action === '9') compose(['stop'])
+        else if (action === '9') await stopProject()
+        else if (action === 's' || action === 'ы') {
+          const { snapshots } = await import('./snapshots/manager.mjs')
+          const op = await ask('1 Каталог   2 Сохранить   3 Хранилище   4 Все команды   0 Назад')
+          if (op === '1') await snapshots(project,['tree'])
+          if (op === '2') {
+            const title = await ask('Название снапшота')
+            const targets = await ask('Компоненты через запятую, Enter для всего проекта')
+            if ((await ask('Пишущие контейнеры временно встанут на паузу. Продолжить? [да]')) === 'да')
+              await snapshots(project,['create','--name',title,...(targets ? ['--env',targets] : [])])
+          }
+          if (op === '3') await snapshots(project,['storage',await ask('Абсолютный путь к папке')])
+          if (op === '4') await snapshots(project,['--help'])
+        }
         else if (action === 'l' || action === 'д') {
           console.log('Измените value в limits.json. Сохраните файл и выберите 1 после завершения заданий.')
           editConfig('limits.json')
@@ -336,8 +361,15 @@ async function menu() {
     }
   } finally { rl.close() }
 }
+function stopProject() {
+  return locked(() => {
+    if (existsSync(journalFor(project))) throw Error('Сначала выполните snapshot recover')
+    return compose(['stop'])
+  })
+}
 async function main([action, ...args]) {
   selectProject(process.env.BOX_PROJECT || 'default')
+  if (action === 'snapshot') return (await import('./snapshots/manager.mjs')).snapshots(project,args)
   if (!action || action === 'menu') return menu()
   if (action === 'web') return (await import('./panel/server.mjs')).launchPanel()
   if (action === 'visit') return openHarness(true)
@@ -376,7 +408,7 @@ async function main([action, ...args]) {
     return printMounts(services)
   }
   if (action === 'status') { console.log('Strata · ' + await modelStatus()); return compose(['ps', '-a']) }
-  if (action === 'stop') return compose(['stop'])
+  if (action === 'stop') return stopProject()
   if (action === 'build') {
     const table = environments()
     const services = args.map(name => {
@@ -391,6 +423,7 @@ async function main([action, ...args]) {
   if (action === 'import') return importFile(args[0])
   if (action === 'cookies') return browserCookies(...args)
   if (action === 'tool') return exec(box, ['envtool', ...args])
-  throw new Error('start, open, model, status, build, stop, clear-cache, limits, apply-wsl, config, mounts, packages NAME, import PATH, cookies ..., cleanup --help, tool ...')
+  throw new Error('start, open, model, status, build, stop, snapshot --help, clear-cache, limits, apply-wsl, config, mounts, packages NAME, import PATH, cookies ..., cleanup --help, tool ...')
 }
-main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1 })
+try { await main(process.argv.slice(2)) }
+catch (error) { console.error(error.message); process.exitCode = 1 }

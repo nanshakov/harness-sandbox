@@ -100,6 +100,8 @@ The [control panel](../panel/server.mjs) runs on the host as your OS user. It li
 
 The [action dispatcher](../panel/actions.mjs) runs predefined commands without a host shell. Access still grants substantial control over Docker, host imports, writable mounts and project configuration. A separate [cleanup routine](../runtime/cleanup.mjs) removes completed records from the selected project after confirmation. The panel retains its own operation history in memory, which you can clear separately. Neither action removes saved page captures, cookies or chat data.
 
+The [DSH plugin](../runtime/environment-plugin.mjs) registers a dedicated prompt section and six environment tools. They invoke `envtool` through the built-in Bash tool inside Harness. The plugin receives no Docker socket and exposes no snapshot administration commands.
+
 ## 4. Trace a command end to end
 
 Assume `demo.json` exists in the Harness workspace. From Bash in `/home/node/workspace`, run
@@ -173,6 +175,12 @@ Docker log rotation via `dockerLogMiB × dockerLogFiles` (4 MiB × 2) applies to
 - **Persistent exchange.** Python sees `tools/python/app.py` as `/work/app.py`. Changes are immediately visible at both ends. The temporary upload limit does not apply. Files in `.home`, `.venv` and installed executables can affect future runs.
 - **Lifecycle.** [Named volumes](https://docs.docker.com/engine/storage/volumes/) survive container recreation. Removing a worker from the configuration leaves its volumes behind. Reusing the name can bring back the old files. Switching projects leaves the previous one running. Two checkouts using the same project name can target the same Docker resources. Use distinct `BOX_PROJECT` values and verify the selected name.
 - **Reuse.** Treat conversations, command output, caches, temporary files and build artifacts as sensitive. Review links and programs on PATH. Only add trusted images and build instructions. Runtime container controls do not govern [Dockerfile](../Dockerfile) build steps.
+
+### Snapshots and archive access
+
+The [snapshot manager](../snapshots/manager.mjs) runs on the host. Choose private storage outside mounted directories. Even with chat history excluded, archives can contain secrets from workspace files. Pausing writers does not capture process memory. Finish critical writes before taking a snapshot.
+
+Restoring switches the stopped project to fresh volumes. The previous volumes remain available for rollback and survive archive deletion. Preserve `.local/snapshots/projects` and start the project through the manager so it reads the volume mappings.
 
 ## 7. Three gateway paths
 

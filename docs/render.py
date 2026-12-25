@@ -215,7 +215,8 @@ captions = {
 for language, labels in captions.items():
     text = (DOCS / f"Isolation.{language}.md").read_text(encoding="utf-8")
     render(text, DOCS / f"Isolation.{language}.html", language, labels)
-render(source.replace("<!-- limits -->", "\n".join(rows)), ROOT / "Guide.html", "ru", [captions["ru"][1]])
+render(source.replace("<!-- limits -->", "\n".join(rows)), ROOT / "Guide.html", "ru", [captions["ru"][1],
+       "Как агент выбирает окружение", "Создание снапшота", "Восстановление и клонирование"])
 
 # ROADMAP.md remains the editable source. Filters work offline, even via file://.
 items = md.parse((ROOT / "ROADMAP.md").read_text(encoding="utf-8"))

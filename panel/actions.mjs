@@ -8,6 +8,8 @@ import { environments, toolServices, readNetwork } from '../environments.mjs'
 import { readLimits } from '../runtime/limits.mjs'
 import { networkPolicy } from '../runtime/network.mjs'
 import { configPath, validateMounts } from '../workspace.mjs'
+import { localProjects } from '../snapshots/state.mjs'
+import { list as snapshotList } from '../snapshots/manager.mjs'
 
 const cwd = resolve(import.meta.dirname,'..')
 const windows = process.platform === 'win32'
@@ -22,7 +24,12 @@ const files = new Map([
 const cookiePath = resolve(cwd,process.env.BOX_COOKIE_FILE || 'browser-cookies.local.json')
 export const operations = new Map()
 const tests = ['config','network','prompt','workspace','harness','smoke','python','jobs','browser','browser-cookies','android','panel','cleanup','harness-online','python-online']
-const sensitive = ['stop','start','build','clear-cache','apply-wsl','model','cancel','retry','cookieLoad','cookieClear','import','run','test','shutdown']
+const snapshotCommands = new Map([
+  ['snapshotStorage','storage'], ['snapshotCreate','create'], ['snapshotRestore','restore'], ['snapshotClone','clone'],
+  ['snapshotDelete','delete'], ['snapshotProtect','protect'], ['snapshotExport','export'], ['snapshotImport','import'],
+  ['snapshotPolicy','policy'], ['snapshotPrune','prune'], ['snapshotRollback','rollback'], ['snapshotRecover','recover'],
+])
+const sensitive = ['stop','start','build','clear-cache','apply-wsl','model','cancel','retry','cookieLoad','cookieClear','import','run','test','shutdown',...snapshotCommands.keys()]
 const lifecycle = ['stop','start','build','visit','model','clear-cache','apply-wsl','docker']
 const reserved = ['cancel','retry','logs']
 const projectPattern = /^[a-z0-9][a-z0-9-]{0,31}$/
@@ -52,7 +59,7 @@ function records(project) {
 
 async function overview(project) {
   const L = readLimits()
-  const projects = new Set(['default',project])
+  const projects = new Set(['default',project,...localProjects()])
   const model = manager(project,'health').catch(()=>'unknown')
   let rows = [], engine = true, error
   try {
@@ -101,7 +108,60 @@ function save(project,{key,value,stamp}) {
   return config(project,key)
 }
 
+function snapshotArguments(project,command,data) {
+  const id = () => {
+    const value = string(data.id)
+    ensure(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(value),'Проверьте идентификатор снапшота')
+    return value
+  }
+  const directory = () => {
+    const path = string(data.path).trim().replace(/^"(.*)"$/,'$1')
+    ensure(isAbsolute(path),'Введите абсолютный путь к папке на хосте')
+    return path
+  }
+  const flag = key => {
+    ensure(typeof data[key]==='boolean')
+    return data[key]
+  }
+  const count = key => {
+    ensure(Number.isSafeInteger(data[key]) && data[key]>=0,'Укажите целое число от нуля')
+    return String(data[key])
+  }
+  const toggle = key => flag(key) ? 'on' : 'off'
+  switch(command) {
+    case 'storage': case 'import': return [directory()]
+    case 'create': {
+      const title = string(data.name).trim(), note = string(data.note).trim()
+      const {snapshotNameChars,snapshotNoteChars}=readLimits()
+      ensure(title && title.length<=snapshotNameChars && note.length<=snapshotNoteChars,
+        `Введите имя до ${snapshotNameChars} символов и заметку до ${snapshotNoteChars} символов`)
+      ensure(Array.isArray(data.targets),'Выберите состав снапшота')
+      const targets = new Set(['harness',...Object.keys(environments())])
+      ensure(data.targets.every(key=>targets.has(key)) && new Set(data.targets).size===data.targets.length,'Проверьте выбранные окружения')
+      const options = ['chats','history','cache','images','protect'].filter(flag).map(key=>'--'+key)
+      return ['--name='+title,...(note ? ['--note='+note] : []),...(data.targets.length ? ['--env',data.targets.join(',')] : []),...options]
+    }
+    case 'restore': return [id(),'--yes',...(flag('backup') ? [] : ['--no-backup'])]
+    case 'clone': {
+      const target = string(data.targetProject)
+      ensure(projectPattern.test(target) && target!==project,'Укажите имя нового проекта')
+      return [id(),'--project',target]
+    }
+    case 'delete': return [id(),'--yes']
+    case 'protect': return [id(),toggle('protected')]
+    case 'export': return [id(),directory()]
+    case 'policy': return ['--keep',count('keep'),'--days',count('days'),'--auto',toggle('auto'),'--hours',count('hours')]
+    case 'prune': case 'rollback': return ['--yes']
+    case 'recover': return []
+    default: throw new Error('Неизвестная операция со снапшотом')
+  }
+}
+
 function argumentsFor(project,action,data) {
+  if (snapshotCommands.has(action)) {
+    const command = snapshotCommands.get(action)
+    return ['snapshot',command,...snapshotArguments(project,command,data)]
+  }
   const box = () => {
     const key = string(data.box)
     ensure(Object.hasOwn(environments(),key) && /^[a-z][a-z0-9-]*$/.test(key),'Нет такого окружения')
@@ -157,6 +217,7 @@ function begin(project,action,data) {
   ensure(active.length<L.panelParallel,'Дождитесь завершения текущей операции')
   if (lifecycle.includes(action)) ensure(!active.some(r=>lifecycle.includes(r.action) &&
     (r.project===project || ['model','clear-cache','apply-wsl','docker'].includes(action))),'Уже выполняется управление службами')
+  if (snapshotCommands.has(action)) ensure(!active.some(r=>snapshotCommands.has(r.action)),'Уже выполняется операция со снапшотами')
   let args
   if (action==='test') {
     ensure(tests.includes(data.test))
@@ -194,6 +255,16 @@ export async function dispatch({project,action,...data},stop) {
         read(process.execPath,['manager.mjs','tool',...args],project,0))
     }
     case 'overview': return overview(project)
+    case 'snapshotEstimate': {
+      const selected = data.targets
+      ensure(Array.isArray(selected) && typeof data.images==='boolean')
+      const allowed = new Set(['harness',...Object.keys(environments())])
+      ensure(selected.every(t=>allowed.has(t)) && new Set(selected).size===selected.length)
+      return JSON.parse(await read(process.execPath,['manager.mjs','snapshot','estimate',
+        ...(selected.length?['--env',selected.join(',')]:[]),...(data.images?['--images']:[])],project,0))
+    }
+    case 'snapshotList': return snapshotList(project)
+    case 'snapshotPrunePreview': return JSON.parse(await manager(project,'snapshot','prune'))
     case 'jobs': return JSON.parse(await tool(project,'jobs'))
     case 'history': return parseLines(await tool(project,'history'))
     case 'settings': return config(project,data.key)

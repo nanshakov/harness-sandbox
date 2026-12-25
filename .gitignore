@@ -5,6 +5,7 @@ node_modules/
 *.log
 .local/
 workspace.local.json
+harness-snapshots-v1/
 *.local.*
 *.key
 *.pem

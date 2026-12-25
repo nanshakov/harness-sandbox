@@ -1,3 +1,7 @@
+// A panel left open across an update may still serve the old API and route table.
+// Keep its other views and in-memory operation log accessible until it is restarted.
+const {snapshotPanel,snapshotActions}=await import('/snapshot-ui.js').catch(()=>({}))
+
 const $ = s=>document.querySelector(s)
 const rail=$('#rail'), page=$('#page'), topbar=$('#top'), modal=$('#modal')
 const esc = s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
@@ -14,7 +18,7 @@ const pretty=obj=>JSON.stringify(obj,null,2)
 const titles={node:'Node.js',kali:'Kali Linux',python:'Python 3.11',browser:'Chromium'}
 const label=k=>Object.hasOwn(titles,k)?titles[k]:k
 const menu={
- home:['Обзор','layout-dashboard'],env:['Окружения','boxes'],jobs:['Задания','list-checks'],history:['Журнал вызовов','history'],files:['Файлы и папки','folders'],browser:['Браузер','globe'],
+ home:['Обзор','layout-dashboard'],env:['Окружения','boxes'],jobs:['Задания','list-checks'],history:['Журнал вызовов','history'],files:['Файлы и папки','folders'],browser:['Браузер','globe'],snapshots:['Снапшоты','database'],
  checks:['Диагностика','stethoscope'],ops:['Операции','activity'],settings:['Настройки','settings-2']}
 const actions={visit:'Открыть Harness',start:'Запуск проекта',stop:'Остановка проекта',build:'Сборка образов',model:'Запуск модели',docker:'Запуск Docker','clear-cache':'Сброс кэша WSL','apply-wsl':'Применить лимиты WSL',import:'Импорт',cookieLoad:'Загрузка cookies',cookieEdit:'Редактор cookies',cookieClear:'Удаление сессии из памяти',logs:'Результат вызова',retry:'Повтор задания',cancel:'Отмена задания',jobStatus:'Состояние задания',config:'Конфигурация Compose',status:'Состояние Docker',mounts:'Подключения',run:'Запуск задания',test:'Проверка',shutdown:'Выключение панели',packages:'Пакеты Kali',search:'Каталог команд'}
 const prompts={stop:'Запущенные процессы прервутся. Рабочие тома сохранятся.',start:'Docker применит текущие настройки. При пересоздании контейнера его задания прервутся.',build:'Сборка может скачать пакеты и занять время. После неё примените изменения.',model:'Запустить локальную модель через PowerShell? Потребуется видеопамять.', 'clear-cache':'Сброс затронет кэш всех проектов WSL. Docker и WSL продолжат работать.', 'apply-wsl':'Обновить общий файл .wslconfig? Лимиты вступят в силу при следующем полном запуске WSL.',retry:'Команда повторится с текущими файлами и может снова изменить данные.',cancel:'Остановить выполнение этого задания?',cookieClear:'Закрыть вкладку и отозвать все блоки из памяти браузера? Исходный файл останется.',cookieLoad:'Все диалоги проекта смогут действовать от вашего имени. Открытая вкладка закроется.',shutdown:'Выключится только панель управления. Контейнеры и их задания продолжат работу.'}
@@ -61,7 +65,7 @@ function chrome(){
  const nav=keys=>'<nav>'+keys.map(k=>btn(menu[k][0],'go',menu[k][1],view===k?'active':'',k)).join('')+'</nav>'
  rail.innerHTML='<div class="brand"><div class="mark">'+ico('layers')+'</div><span>Harness <b>Sandbox</b></span></div>'+
  '<button class="project" data-do="project">'+ico('box')+'<span><small>Проект</small><b>'+esc(project)+'</b></span>'+ico('chevrons-up-down')+'</button>'+
- '<div class="group">Проект</div>'+nav(['home','env','jobs','history','files','browser'])+
+ '<div class="group">Проект</div>'+nav(['home','env','jobs','history','files','browser','snapshots'])+
  '<div class="group">Система</div>'+nav(['checks','ops','settings'])+
  '<div class="sidefoot"><a href="/Guide.html" target="_blank" rel="noopener">'+ico('book-open')+'Руководство</a><a href="/Roadmap.html" target="_blank" rel="noopener">'+ico('route')+'Планы развития</a>'+
  '<div class="engine">'+ico('brand-docker')+'<span><b>Docker</b><small>'+(state.engine?'Подключён':'Нет соединения')+'</small></span>'+ib('Выключить панель','shutdown','power')+'</div></div>'
@@ -258,6 +262,16 @@ async function refresh(silent=false,reuse=false){
   if(n!==seq)return
   state=fresh
   chrome()
+  if(view==='snapshots'){
+   if(!snapshots){
+    page.innerHTML=blank('Обновите сервер панели. Выключите его кнопкой питания в меню и откройте Start.bat или start.sh. Контейнеры продолжат работу. Журнал операций панели очистится.')
+    return
+   }
+   if(!page.querySelector('.snapshot-page'))page.innerHTML=blank('Загрузка снапшотов…')
+   const data=await api('snapshotList')
+   if(n===seq)snapshots.render(data,state)
+   return
+  }
   if(!silent)page.innerHTML=''
   let body
   if(view==='home'||view==='jobs'||view==='history'){
@@ -285,6 +299,7 @@ function tick(){
 }
 function go(next){
  close();document.body.classList.remove('open')
+ if(next==='snapshots'&&next!==view)page.innerHTML=blank('Загрузка снапшотов…')
  view=next;window.scrollTo(0,0);refresh(false,true)
 }
 function chooseProject(){
@@ -324,7 +339,7 @@ async function search(box,packages){
    await new Promise(resolve=>setTimeout(resolve,state.poll))
  }
 }
-async function displayOperation(id,logId){
+async function displayOperation(id,logId,targetProject){
  const n=dialog('Выполнение операции','<div id="progress" class="field"></div><pre id="output">Ожидание вывода…</pre><div id="buttons" class="actions"></div>',true)
  while(n===dialogSeq&&modal.open){
   const op=await api('operation',{id})
@@ -342,6 +357,7 @@ async function displayOperation(id,logId){
       if(!['stdout','stderr'].includes(op.action)&&(parsed.stdout||parsed.stderr))output=(parsed.stdout||'')+(parsed.stderr||'')+'\n'+[parsed.stdoutPath,parsed.stderrPath].filter(Boolean).join('\n')
       if(parsed.id&&['run','retry'].includes(op.action))extra=btn('Открыть задание','job','list-checks','primary',parsed.id)
     } catch {}
+    if(op.action==='snapshotClone'&&targetProject)extra=btn('Выбрать проект '+targetProject,'pick','arrow-right','primary',targetProject)
   }
   pre.textContent=output||(completed?'Операция завершена без вывода.':'Ожидание вывода…')
   if(bottom)pre.scrollTop=pre.scrollHeight
@@ -358,13 +374,14 @@ async function displayOperation(id,logId){
 }
 async function run(action,data={}){
  const op=await api(action,{...data,confirm:true})
- await displayOperation(op.id,data.id)
+ await displayOperation(op.id,data.id,data.targetProject)
 }
 function request(action,data={},text=prompts[action]){
  if(text)return confirmAction(actions[action]+' · '+project,text,()=>run(action,data),['stop','cancel','clear-cache'].includes(action))
  return run(action,data)
 }
 async function click(action,val,el){
+ if(action.startsWith('snap:'))return snapshots.click(action.slice(5),val)
  switch(action){
   case 'yes':return
   case 'close':return close()
@@ -418,7 +435,8 @@ async function click(action,val,el){
   default:return request(action)
  }
 }
-Object.assign(actions,{browserAction:'Chromium',stdout:'Стандартный вывод',stderr:'Ошибки задания'})
+Object.assign(actions,{browserAction:'Chromium',stdout:'Стандартный вывод',stderr:'Ошибки задания'},snapshotActions)
+const snapshots=snapshotPanel?.({page,modal,esc,ico,btn,tag,hint,blank,bytes,label,api,run,dialog,error,confirmAction,isDialog:n=>n===dialogSeq})
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-do]')
  if(!el||el.disabled)return

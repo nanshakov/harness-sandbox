@@ -81,6 +81,8 @@ From Harness Bash, use `envtool search pdf` to find tools and `envtool info kali
 - **Long output** — use `envtool history` and `envtool logs ID stderr`. The chat gets a preview. Complete streams stay in `.envtool/` and consume disk space.
 - **Personal utilities** — put executables in `bin/` or install a trusted npm CLI with `npm install -g`. The user prefix is `packages/`. Both executable directories are on PATH.
 
+The [DeepSeek Harness plugin](runtime/environment-plugin.mjs) exposes workers in new and resumed chats. The agent can discover commands, browse work directories, run tools and read job logs. Other clients can use the same operations through the `envtool` CLI.
+
 ## Using Chromium
 
 The default `browser` worker runs headless Chromium with Playwright. The agent learns its actions from the live catalog. The Browser sidebar is still a separate, user-operated view. To update an existing installation, finish active jobs, run `node manager.mjs build harness browser` and then `node manager.mjs start`.
@@ -139,6 +141,20 @@ These commands only preview. **Add `--apply` to permanently delete the selected 
 
 Inside Harness, `envtool cleanup jobs|history|all` manages the container records. Only the host manager can clear the panel's memory.
 
+## Project snapshots
+
+Open **Снапшоты** in the panel, choose a shared storage directory outside the folders mounted into Harness and select the whole project or individual components. For the CLI, supply an absolute host path.
+
+```powershell
+node manager.mjs snapshot storage 'D:\HarnessSnapshots'
+node manager.mjs snapshot create --name 'Before upgrade' --env harness,python --protect
+node manager.mjs snapshot tree
+```
+
+The manager pauses writers while archiving the selected volumes and resumes only the containers it paused. Process memory and host mounts are excluded. Archives are unencrypted. Keep storage private and import only trusted snapshots.
+
+Stop the project before restoring to fresh volumes. You can clone a snapshot while the original project runs. Start restored projects through the panel or `node manager.mjs start` so the manager applies the volume mappings. See `node manager.mjs snapshot --help` for rollback, export, scheduling and retention.
+
 ## Configuration and trust boundaries
 
 [How isolation works](docs/Isolation.en.md) traces a command across Unix sockets, maps every volume and shows how to verify the running containers with both download proxies disabled. An [offline edition](docs/Isolation.en.html) is included.
@@ -166,6 +182,9 @@ node test/network.mjs
 node test/prompt.mjs
 node test/panel.mjs
 node test/cleanup.mjs
+node test/snapshots.mjs
 ```
+
+After building the default images, run `node test/plugin.mjs` and `node test/snapshots.mjs --docker`. Both checks use disposable containers without a model.
 
 With the default project running, use `node test/harness.mjs`, `node test/smoke.mjs` and `node test/python.mjs` for integration checks. These commands do not generate model responses. The Russian [operations guide](GUIDE.ru.md) covers the menu, Android test, offline wheels, mount examples and troubleshooting. Open [Guide.html](Guide.html) locally for the formatted guide.
