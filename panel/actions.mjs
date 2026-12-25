@@ -1,0 +1,217 @@
+import { cleanupProject } from './cleanup.mjs'
+import { spawn, execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { randomUUID } from 'node:crypto'
+import { resolve, isAbsolute } from 'node:path'
+import { existsSync, readFileSync, writeFileSync, renameSync, unlinkSync, statSync } from 'node:fs'
+import { environments, toolServices, readNetwork } from '../environments.mjs'
+import { readLimits } from '../runtime/limits.mjs'
+import { networkPolicy } from '../runtime/network.mjs'
+import { configPath, validateMounts } from '../workspace.mjs'
+
+const cwd = resolve(import.meta.dirname,'..')
+const windows = process.platform === 'win32'
+const prefix = 'harness-sandbox'
+const exec = promisify(execFile)
+const json = file => JSON.parse(readFileSync(file,'utf8').replace(/^\uFEFF/,''))
+const files = new Map([
+  ['network',resolve(cwd,process.env.BOX_NETWORK || 'network.json')],
+  ['environments',resolve(cwd,process.env.BOX_ENVIRONMENTS || 'environments.json')],
+  ['limits',resolve(cwd,'limits.json')],['workspace',configPath],
+])
+const cookiePath = resolve(cwd,process.env.BOX_COOKIE_FILE || 'browser-cookies.local.json')
+export const operations = new Map()
+const tests = ['config','network','prompt','workspace','harness','smoke','python','jobs','browser','browser-cookies','android','panel','cleanup','harness-online','python-online']
+const sensitive = ['stop','start','build','clear-cache','apply-wsl','model','cancel','retry','cookieLoad','cookieClear','import','run','test','shutdown']
+const lifecycle = ['stop','start','build','visit','model','clear-cache','apply-wsl','docker']
+const reserved = ['cancel','retry','logs']
+const projectPattern = /^[a-z0-9][a-z0-9-]{0,31}$/
+const name = project => project === 'default' ? prefix : prefix + '-' + project
+const clean = text => String(text).replace(/\x1b\[[0-9;]*m/g,'').replace(/([?&]token=|Bearer\s+)[^\s&]+/ig,'$1[hidden]')
+function ensure(ok,message='Проверьте параметры действия') { if (!ok) throw new Error(message) }
+function string(value) {
+  ensure(typeof value === 'string' && !value.includes('\0'))
+  return value
+}
+const env = project => ({...process.env,BOX_PROJECT:project})
+async function read(bin,args,project,timeout) {
+  const L = readLimits()
+  try {
+    const {stdout} = await exec(bin,args,{cwd,env:env(project),windowsHide:true,timeout:timeout??L.dockerInfoSeconds*1000,maxBuffer:L.frameKiB*1024})
+    return stdout.trim()
+  } catch (e) { throw new Error(clean(e.stderr?.trim() || 'Не удалось получить данные. Проверьте Docker и выбранный проект.')) }
+}
+const manager = (p,...args) => read(process.execPath,['manager.mjs',...args],p)
+const tool = (p,...args) => manager(p,'tool',...args)
+const docker = (p,...args) => read('docker',args,p)
+const parseLines = text => text ? text.split(/\r?\n/).map(line=>JSON.parse(line)) : []
+const limitText = (s,L) => Buffer.from(s).subarray(-L.panelLogKiB*1024).toString('utf8')
+function records(project) {
+  return [...operations.values()].reverse().filter(r=>r.project===project).map(({id,action,started,finished,code})=>({id,action,started,finished,code}))
+}
+
+async function overview(project) {
+  const L = readLimits()
+  const projects = new Set(['default',project])
+  const model = manager(project,'health').catch(()=>'unknown')
+  let rows = [], engine = true, error
+  try {
+    const result = await docker(project,'ps','-a','--filter','label=com.docker.compose.project','--format','{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}|{{.Names}}|{{.Image}}')
+    for (const line of result.split(/\r?\n/)) {
+      const [group,service,state,status,container,image] = line.split('|')
+      if (group.startsWith(prefix+'-') && projectPattern.test(group.slice(prefix.length+1))) projects.add(group.slice(prefix.length+1))
+      if (group===name(project) && service) rows.push({service,state,status,container,image})
+    }
+  } catch(e) {engine=false; error=e.message}
+  const up = rows.some(r=>r.service==='harness' && r.state==='running')
+  const inventory = up ? await tool(project,'boxes').then(JSON.parse).catch(e=>{error=e.message; return []}) : []
+  const boxes = Object.entries(environments()).map(([box,settings])=>({box,...settings,...inventory.find(b=>b.box===box)}))
+  return {project,projects:[...projects],engine,rows,boxes,up,model:await model,windows,error,
+    network:readNetwork().mode,refresh:L.panelRefreshSeconds,poll:L.jobPollMs,operations:records(project),tests}
+}
+
+function config(project,key) {
+  ensure(files.has(key))
+  const path = files.get(key)
+  const value = key==='workspace' && !existsSync(path) ? {} : json(path)
+  return {value:key==='workspace' ? (value[project]?.harness || []) : value, stamp:statSync(path,{throwIfNoEntry:false})?.mtimeMs ?? 0}
+}
+function save(project,{key,value,stamp}) {
+  const current = config(project,key)
+  ensure(current.stamp===stamp,'Файл изменён в другом окне. Откройте настройки заново.')
+  const path = files.get(key)
+  if (key==='network') networkPolicy(value)
+  if (key==='environments') toolServices(value)
+  if (key==='limits') {
+    ensure(JSON.stringify(Object.keys(value))===JSON.stringify(Object.keys(current.value)))
+    for (const [section,group] of Object.entries(current.value)) {
+      for (const [setting,item] of Object.entries(group)) item.value = value[section][setting].value
+    }
+    value=current.value
+    readLimits(value)
+  }
+  if (key==='workspace') {
+    const all = existsSync(path) ? json(path) : {}
+    value = {...all,[project]:{harness:value}}
+    validateMounts(project,value)
+  }
+  const tmp = path + '.' + randomUUID() + '.tmp'
+  writeFileSync(tmp,JSON.stringify(value,null,2)+'\n',{flag:'wx',mode:0o600})
+  try { renameSync(tmp,path) } catch(e) { unlinkSync(tmp); throw e }
+  return config(project,key)
+}
+
+function argumentsFor(project,action,data) {
+  const box = () => {
+    const key = string(data.box)
+    ensure(Object.hasOwn(environments(),key) && /^[a-z][a-z0-9-]*$/.test(key),'Нет такого окружения')
+    return key
+  }
+  if (['model','clear-cache','apply-wsl'].includes(action)) ensure(windows,'Только для Windows')
+  if (['docker','start','visit','stop','model','clear-cache','apply-wsl','status','config','mounts'].includes(action)) return [action]
+  if (action==='build') return data.box ? ['build',box()] : ['build']
+  if (action==='import') {
+    const path = string(data.path).trim().replace(/^"(.*)"$/,'$1')
+    ensure(isAbsolute(path),'Введите абсолютный путь к файлу или папке')
+    return ['import',path]
+  }
+  if (action==='cookieEdit') return ['cookies','edit']
+  if (action==='cookieClear') return ['cookies','clear']
+  if (action==='cookieLoad') {
+    ensure(/^[a-zA-Z0-9_-]*$/.test(string(data.label)))
+    return ['cookies','load',data.label]
+  }
+  if (action==='packages') return ['packages',string(data.query)]
+  if (action==='search') return ['tool',...(data.query ? ['search',box(),string(data.query)] : ['list',box()])]
+  if (action==='browserAction') {
+    ensure(environments().browser?.target==='browser-worker','Нет окружения Chromium')
+    ensure(['open','snapshot','text','screenshot','console','network','reset'].includes(data.command))
+    ensure(Array.isArray(data.args) && data.args.length<=2 && data.args.every(v=>typeof v==='string' && !v.includes('\0')))
+    return ['tool','browser',data.command,'--',...data.args]
+  }
+  if (action==='run') {
+    const cmd = string(data.command)
+    ensure(/^[a-zA-Z0-9_+][a-zA-Z0-9_.+-]{0,254}$/.test(cmd),'Укажите одно имя команды')
+    ensure(Array.isArray(data.args) && data.args.every(v=>typeof v==='string' && !v.includes('\0')),'Аргументы должны быть массивом строк')
+    ensure(data.timeout==='' || /^\d+$/.test(string(data.timeout)))
+    return ['tool','run','--background',...(data.timeout==='' ? [] : ['--timeout',data.timeout]),box(),cmd,'--',...data.args]
+  }
+  if (['stdout','stderr'].includes(action)) {
+    ensure(/^[a-f0-9-]{36}$/.test(string(data.id)))
+    return ['tool','logs',data.id,action]
+  }
+  if (reserved.includes(action)) {
+    ensure(/^[a-f0-9-]{36}$/.test(string(data.id)))
+    return ['tool',action,data.id]
+  }
+  if (action==='jobStatus') {
+    ensure(/^[a-f0-9-]{36}$/.test(string(data.id)))
+    return ['tool','status',data.id]
+  }
+  throw new Error('Неизвестное действие')
+}
+
+function begin(project,action,data) {
+  const L=readLimits()
+  const active = [...operations.values()].filter(r=>r.code===null)
+  ensure(active.length<L.panelParallel,'Дождитесь завершения текущей операции')
+  if (lifecycle.includes(action)) ensure(!active.some(r=>lifecycle.includes(r.action) &&
+    (r.project===project || ['model','clear-cache','apply-wsl','docker'].includes(action))),'Уже выполняется управление службами')
+  let args
+  if (action==='test') {
+    ensure(tests.includes(data.test))
+    const online=data.test.endsWith('-online')
+    args = data.test==='android' ? null : ['test/'+data.test.replace(/-online$/,'')+'.mjs',...(online?['--online']:[])]
+  } else args = ['manager.mjs',...argumentsFor(project,action,data)]
+  const op = {id:randomUUID(),project,action,started:Date.now(),code:null,output:''}
+  operations.set(op.id,op)
+  const child = spawn(args ? process.execPath : 'docker',args ?? ['compose','-p',name(project),'exec','-T','harness','node','--input-type=module','-'],{
+    cwd,windowsHide:true,env:env(project),shell:false,stdio:[args?'ignore':'pipe','pipe','pipe'],
+  })
+  const log = text => {op.output=limitText(op.output+text,L)}
+  if (!args) {
+    child.stdin.on('error',()=>{})
+    child.stdin.end(readFileSync(resolve(cwd,'test/android.mjs')))
+  }
+  for(const s of [child.stdout,child.stderr]) s.setEncoding('utf8').on('data',log)
+  child.on('error',e=>log(e.message))
+  child.on('close',code=>{
+    op.code=code??1
+    op.finished=Date.now()
+    const done = [...operations.values()].filter(r=>r.code!==null)
+    while(done.length>L.panelHistory) operations.delete(done.shift().id)
+  })
+  return {id:op.id}
+}
+
+export async function dispatch({project,action,...data},stop) {
+  ensure(projectPattern.test(string(project)),'В имени проекта допустимы a-z, 0-9 и дефис, до 32 символов')
+  if (sensitive.includes(action)) ensure(data.confirm===true,'Подтвердите действие')
+  switch(action) {
+    case 'cleanup': {
+      if (data.apply) ensure(data.confirm===true && typeof data.before==='string','Сначала проверьте список и подтвердите удаление')
+      return cleanupProject(project,data,operations,(...args)=>
+        read(process.execPath,['manager.mjs','tool',...args],project,0))
+    }
+    case 'overview': return overview(project)
+    case 'jobs': return JSON.parse(await tool(project,'jobs'))
+    case 'history': return parseLines(await tool(project,'history'))
+    case 'settings': return config(project,data.key)
+    case 'save': return save(project,data)
+    case 'blocks': {
+      if (!existsSync(cookiePath)) return []
+      try { return Object.keys(json(cookiePath)[project]??{}).filter(x=>/^[a-zA-Z0-9_-]+$/.test(x)) }
+      catch {throw new Error('Проверьте формат файла cookies')}
+    }
+    case 'operation': {
+      const op=operations.get(data.id)
+      ensure(op?.project===project,'Нет такой операции в текущем проекте')
+      return {...op,output:clean(op.output)}
+    }
+    case 'shutdown':
+      ensure(![...operations.values()].some(op=>op.code===null),'Сначала дождитесь завершения операций панели')
+      setImmediate(stop)
+      return {stopped:true}
+    default: return begin(project,string(action),data)
+  }
+}

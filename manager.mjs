@@ -1,3 +1,4 @@
+import { openLocal } from './panel/platform.mjs'
 import { readLimits } from './runtime/limits.mjs'
 import { environments, toolServices } from './environments.mjs'
 import { spawn, spawnSync } from 'node:child_process'
@@ -48,6 +49,7 @@ function selectProject(name) {
 function ensureDocker() {
   const state = spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], { windowsHide: true, timeout: limits().dockerInfoSeconds * 1000 })
   if (state.error?.code === 'ENOENT') throw new Error('Не найден Docker Desktop')
+  if (state.status !== 0 && process.platform === 'linux') throw new Error('Запустите Docker Engine на этом компьютере')
   if (state.status !== 0) command('docker', ['desktop', 'start'], { timeout: limits().dockerStartSeconds * 1000 })
 }
 function key() {
@@ -78,11 +80,7 @@ async function openHarness(open) {
   const resp = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(limits().loginSeconds * 1000) })
   if (![302, 303].includes(resp.status) || !resp.headers.has('set-cookie')) throw new Error('Вход в Harness не прошёл, HTTP ' + resp.status)
   console.log(box + ' · ' + base + '  (вход через меню)')
-  if (open) {
-    command('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:HARNESS_LOGIN'], {
-      env: { ...process.env, HARNESS_LOGIN: url },
-    })
-  }
+  if (open) await openLocal(url)
 }
 function stopDetached() {
   const name = composeArgs()[2]
@@ -192,7 +190,7 @@ function clearWslCache() {
   console.log('Кэш и буферы всей WSL, ГиБ · ' + before + ' → ' + cacheGiB())
 }
 function editConfig(path) {
-  const editor = spawn('notepad.exe', [path], { cwd, stdio: 'ignore', detached: true })
+  const editor = spawn(process.platform === 'win32' ? 'notepad.exe' : 'xdg-open', [path], { cwd, stdio: 'ignore', detached: true })
   editor.on('error', err => console.error(err.message))
   editor.unref()
 }
@@ -226,6 +224,36 @@ function browserCookies(action, label) {
   if (!/^[a-f0-9]+$/.test(id)) throw new Error('Сначала запустите проект')
   command('docker',['exec','-i',id,'node','/opt/box/browser-admin.mjs',action],{input})
 }
+async function cleanup(args) {
+  const {parseHostCleanup,cleanupProject}=await import('./panel/cleanup.mjs')
+  const [scope='all',...flags]=args
+  const options=parseHostCleanup(scope,flags)
+  if (scope==='operations'||scope==='all') {
+    const report=await (await import('./panel/server.mjs')).panelCleanup(project,options)
+    if (report) return report
+  }
+  return cleanupProject(project,options,new Map(),(...argv)=>exec(box,['envtool',...argv],{quiet:true}))
+}
+function printCleanup(report) {
+  console.log(JSON.stringify(report,null,2))
+  if(report.errors?.length)process.exitCode=1
+}
+async function cleanupMenu(ask) {
+  const choice=await ask('1 Завершённые задания и их вывод   2 Журнал вызовов   3 Операции панели   4 Всё перечисленное   0 Назад')
+  const scope=({1:'jobs',2:'history',3:'operations',4:'all'})[choice]
+  if(!scope)return
+  const days=(await ask('Старше скольких суток? Enter для всего периода'))||'0'
+  const id=await ask('ID одной записи или Enter для всех подходящих')
+  const flags=id?['--id',id]:[]
+  const plan=await cleanup([scope,'--days',days,...flags])
+  console.log('Проект',project,'· Заданий',plan.jobs,'· Записей журнала',plan.history,'· Операций',plan.operations)
+  console.log('Файлов',plan.files,'· Байт',plan.bytes,'· Пропущено',plan.skipped)
+  for(const error of plan.errors)console.log(error)
+  if(!plan.records)return
+  const answer=await ask('Удалить безвозвратно? Введите УДАЛИТЬ для подтверждения')
+  if(answer==='УДАЛИТЬ')printCleanup(await cleanup([scope,'--before',plan.before,...flags,'--apply']))
+  else console.log('Отменено. Данные сохранены.')
+}
 async function menu() {
   const rl = createInterface({ input: process.stdin, output: process.stdout })
   const lines = rl[Symbol.asyncIterator]()
@@ -249,6 +277,7 @@ async function menu() {
         '  L  Глобальные лимиты     H  Документация HTML',
         '  N  Сетевой доступ Harness и Chromium для загрузок и установки программ',
         '  B  Cookies Chromium      J  Фоновые задания',
+        '  D  Очистить задания, журнал и операции панели',
         '  K  Поиск в репозитории пакетов Kali на момент сборки',
         '',
       ].join('\n'))
@@ -290,6 +319,7 @@ async function menu() {
           const op = await ask('status / logs / cancel / retry или Enter для возврата')
           if (['status','logs','cancel','retry'].includes(op)) exec(box,['envtool',op,await ask('ID')])
         }
+        else if (action === 'd' || action === 'в') await cleanupMenu(ask)
         else if (action === 'm') await launchModel()
         else if (action === 't' || action === 'е') await findTools(ask)
         else if (action === 'k' || action === 'л') listPackages(await ask('Часть имени пакета'))
@@ -300,7 +330,7 @@ async function menu() {
         }
         else if (action === 'c' || action === 'с') clearWslCache()
         else if (action === 'h' || action === 'р') {
-          command('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath (Resolve-Path -LiteralPath ./Guide.html).Path'])
+          await openLocal(resolve(cwd,'Guide.html'))
         }
       } catch (error) { console.error(error.message) }
     }
@@ -308,7 +338,28 @@ async function menu() {
 }
 async function main([action, ...args]) {
   selectProject(process.env.BOX_PROJECT || 'default')
-  if (!action) return menu()
+  if (!action || action === 'menu') return menu()
+  if (action === 'web') return (await import('./panel/server.mjs')).launchPanel()
+  if (action === 'visit') return openHarness(true)
+  if (action === 'docker') { ensureDocker(); return }
+  if (action === 'cleanup') {
+    if (['--help','help','-h'].includes(args[0])) {
+      console.log('node manager.mjs cleanup [jobs|history|operations|all] [--days N] [--id UUID] [--before ISO] [--apply]')
+      console.log('По умолчанию только оценка. Добавьте --apply для удаления. Активные задания сохраняются.')
+      return
+    }
+    return printCleanup(await cleanup(args))
+  }
+  if (action === 'health') {
+    try {
+      const k = key()
+      const res = await fetch('http://127.0.0.1:8091/health', {headers:k ? {authorization:'Bearer ' + k} : {}, redirect:'error',signal:AbortSignal.timeout(limits().statusSeconds * 1000)})
+      if (!res.ok) return console.log('unknown')
+      const data = await res.json()
+      return console.log(data.loaded === true ? 'loaded' : data.loaded === false ? 'unloaded' : 'unknown')
+    } catch { return console.log('offline') }
+  }
+  if (process.platform !== 'win32' && ['model','apply-wsl','clear-cache'].includes(action)) throw new Error('Эта операция доступна только в Windows')
   if (action === 'start' || action === 'open') return start(action === 'open')
   if (action === 'limits') return console.log(limits())
   if (action === 'apply-wsl') {
@@ -340,6 +391,6 @@ async function main([action, ...args]) {
   if (action === 'import') return importFile(args[0])
   if (action === 'cookies') return browserCookies(...args)
   if (action === 'tool') return exec(box, ['envtool', ...args])
-  throw new Error('start, open, model, status, build, stop, clear-cache, limits, apply-wsl, config, mounts, packages NAME, import PATH, cookies ..., tool ...')
+  throw new Error('start, open, model, status, build, stop, clear-cache, limits, apply-wsl, config, mounts, packages NAME, import PATH, cookies ..., cleanup --help, tool ...')
 }
 main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1 })

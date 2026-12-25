@@ -57,6 +57,8 @@ The protocol has no per-user token, chat identity or encryption of its own. Any 
 ```mermaid
 flowchart TB
     B["Windows browser"]:::edge -->|"127.0.0.1 · Docker port"| G["Gateway · 3082"]:::core
+    B -->|"127.0.0.1 · 47832"| UI["Local panel"]:::edge
+    UI -->|"manager.mjs"| D["Docker Compose"]:::core
     G -->|"harness.sock"| H["Harness · 3080"]:::core
     H -->|"strata.sock"| G
     G -->|"8091"| M["Model server"]:::edge
@@ -91,6 +93,12 @@ The Windows browser displays the chat. The separate [Chromium service](../runtim
 The host manager sends user-selected cookie blocks by stdin to an admin client inside the browser container. Its private socket stays in /tmp. The browser reuses the gateway policy and restricts a signed-in session to one hostname. Every conversation in a project can use a loaded block. Clear it with `node manager.mjs cookies clear`. The plaintext source file and captured output persist. Avoid including the file in mounts or imports.
 
 The [scheduler](../runtime/jobs.mjs) owns the worker connection for background commands. Disconnecting the CLI leaves it running. Cancelling closes the worker connection. The project keeps status and output on disk. A stopped Harness cannot resume a running process and marks unfinished entries interrupted after startup. Repeating a job requires explicit action.
+
+### Local administration
+
+The [control panel](../panel/server.mjs) runs on the host as your OS user. It listens on 127.0.0.1:47832 by default, independently of the Docker gateway. The launcher passes a random session key in a URL fragment. The tab removes the fragment and keeps the key in session storage. The API checks the host, origin and bearer token. Don't share the launch URL, expose the port or mount the user's .harness-panel directory.
+
+The [action dispatcher](../panel/actions.mjs) runs predefined commands without a host shell. Access still grants substantial control over Docker, host imports, writable mounts and project configuration. A separate [cleanup routine](../runtime/cleanup.mjs) removes completed records from the selected project after confirmation. The panel retains its own operation history in memory, which you can clear separately. Neither action removes saved page captures, cookies or chat data.
 
 ## 4. Trace a command end to end
 

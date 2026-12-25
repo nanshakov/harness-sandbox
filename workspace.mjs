@@ -12,6 +12,10 @@ export function mountsFor(project) {
   let data
   try { data = JSON.parse(readFileSync(configPath, 'utf8').replace(/^\uFEFF/, '')) }
   catch (error) { throw new Error(configPath + ' · ' + error.message) }
+  return validateMounts(project, data)
+}
+
+export function validateMounts(project, data) {
   const object = x => x && typeof x === 'object' && !Array.isArray(x)
   if (!object(data)) throw new Error('В конфиге нужен объект с именами проектов')
   if (!Object.hasOwn(data, project)) return {}

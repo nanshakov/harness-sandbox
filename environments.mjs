@@ -40,7 +40,7 @@ export function toolServices(table, L = readLimits(), policy = readNetwork()) {
   const volumes = {}
   for (const [box, options] of Object.entries(table)) {
     if (!/^[a-z][a-z0-9-]{0,30}$/.test(box) ||
-      ['harness', 'gateway', 'list', 'search', 'info', 'history', 'logs', 'help', 'boxes', 'run', 'jobs', 'status', 'wait', 'retry', 'cancel'].includes(box) ||
+      ['harness', 'gateway', 'list', 'search', 'info', 'history', 'logs', 'help', 'boxes', 'run', 'jobs', 'status', 'wait', 'retry', 'cancel', 'cleanup'].includes(box) ||
       !options || typeof options !== 'object' || Array.isArray(options) ||
       Object.keys(options).filter(key => key !== 'pypi').length !== 1 ||
       ('pypi' in options && (options.target !== 'python-worker' || typeof options.pypi !== 'boolean'))) {
@@ -95,6 +95,7 @@ export function toolServices(table, L = readLimits(), policy = readNetwork()) {
   }
   const network = networkPolicy(policy)
   const gateway = services.gateway
+  if (process.platform === 'linux') gateway.extra_hosts = ['host.docker.internal:host-gateway']
   gateway.environment.HOST_IPV4 = JSON.stringify(Object.values(networkInterfaces()).flat()
     .filter(n => n.family === 'IPv4').map(n => n.address).sort())
   harness.environment.HARNESS_NETWORK = JSON.stringify(network)

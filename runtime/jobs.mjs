@@ -1,6 +1,6 @@
 import http from 'node:http'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, constants, createReadStream } from 'node:fs'
+import { mkdirSync, lstatSync, readdirSync, readFileSync, writeFileSync, renameSync, constants, createReadStream } from 'node:fs'
 import { open, realpath } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -9,6 +9,7 @@ import { L } from './limits.mjs'
 import { listen } from './relay.mjs'
 import { request, boxes, limit, validArgs, seconds } from './rpc.mjs'
 import { runLogged } from './joblog.mjs'
+import { cleanup, jobId, parseCleanupArgs } from './cleanup.mjs'
 
 const socketPath = '/tmp/envtool-jobs.sock'
 export const workspace = '/home/node/workspace/'
@@ -16,7 +17,6 @@ export const folder = workspace + '.envtool'
 const dir = folder + '/jobs'
 const active = s => ['queued','running','cancelling'].includes(s)
 const now = () => new Date().toISOString()
-const jobId = /^[a-f0-9-]{36}$/
 
 export async function execute({box, tool, args, timeout, path}, id, signal) {
   const job = {args, timeout, id, signal, size: 0}
@@ -33,10 +33,21 @@ export async function execute({box, tool, args, timeout, path}, id, signal) {
   } finally { await job.file?.close() }
 }
 
+function readStatus(id) {
+  if (!jobId.test(id)) throw new Error('Invalid job ID')
+  const path = dir + '/' + id + '.json'
+  if (!lstatSync(path).isFile()) return
+  return JSON.parse(readFileSync(path, {encoding:'utf8', flag:constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK}))
+}
+
 function status(id) {
   if (!jobId.test(id)) throw new Error('Invalid job ID')
-  try { return JSON.parse(readFileSync(dir + '/' + id + '.json', 'utf8')) }
-  catch { throw new Error('Unknown background job') }
+  try {
+    const row = readStatus(id)
+    if (row?.id === id) return row
+  }
+  catch {}
+  throw new Error('Unknown background job')
 }
 
 function save(row) {
@@ -48,10 +59,13 @@ function save(row) {
 
 export function startScheduler(inventories) {
   mkdirSync(folder, {recursive:true, mode:0o700})
+  if (!lstatSync(folder).isDirectory()) throw new Error('Unsafe envtool directory')
   try { writeFileSync(folder + '/.gitignore', '*\n', {flag:'wx'}) }
   catch (e) { if (e.code !== 'EEXIST') throw e }
   mkdirSync(dir, {recursive:true, mode:0o700})
-  const pending = new Map(), retries = new Map()
+  if (!lstatSync(dir).isDirectory()) throw new Error('Unsafe envtool jobs directory')
+  const pending = new Map(), retries = new Map(), removing = new Set()
+  let cleanupQueue = Promise.resolve()
   const capacity = new Map(inventories.map(x => [x.box, x.browser ? 1 : L.parallelJobs]))
   for (const name of readdirSync(dir)) {
     if (!name.endsWith('.json') || !jobId.test(name.slice(0,-5))) continue
@@ -108,6 +122,12 @@ export function startScheduler(inventories) {
     }
   }
   async function dispatch({action,id,spec}) {
+    if (action === 'cleanup') {
+      const options = parseCleanupArgs(id,spec)
+      const operation = cleanupQueue.then(() => cleanup(folder,options,{pending,retries,removing}))
+      cleanupQueue = operation.catch(() => {})
+      return operation
+    }
     if (action === 'cancel') {
       const item = pending.get(id)
       if (!item) return status(id)
@@ -121,12 +141,15 @@ export function startScheduler(inventories) {
     }
     if (action === 'retry') {
       spec = retries.get(id)
-      if (!spec) throw new Error('Retry requires a recent completed job from this Harness session')
+      if (!spec || removing.has(id)) throw new Error('Retry requires a recent completed job from this Harness session')
     } else if (action !== 'submit') throw new Error('Invalid job action')
     const {box,tool,args,path,timeout} = spec
     if (!boxes.includes(box) || !validArgs(args) || (path !== undefined && typeof path !== 'string') ||
         (!path && args.includes('{file}')) || (timeout !== undefined && seconds(timeout) !== timeout)) throw new Error('Invalid job')
     if (!(await request(box,'/tools')).tools.includes(tool)) throw new Error('Unknown command')
+    if (action === 'retry' && (retries.get(id) !== spec || removing.has(id))) {
+      throw new Error('Retry requires a recent completed job from this Harness session')
+    }
     if (pending.size >= L.queueJobs) throw new Error('Background queue full')
     const row = {id:randomUUID(),box,tool,state:'queued',submittedAt:now(),exitCode:null,
       ...(action === 'retry' ? {retryOf:id} : {})}
@@ -166,7 +189,17 @@ export function control(action, id, spec) {
 }
 
 export function listJobs() {
-  const rows = readdirSync(dir).filter(n => n.endsWith('.json') && jobId.test(n.slice(0,-5))).map(n => status(n.slice(0,-5)))
+  const rows = []
+  for (const name of readdirSync(dir)) {
+    const id = name.slice(0,-5)
+    if (!name.endsWith('.json') || !jobId.test(id)) continue
+    try {
+      const row = readStatus(id)
+      if (row?.id === id) rows.push(row)
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+  }
   rows.sort((a,b) => b.submittedAt.localeCompare(a.submittedAt))
   return [...rows.filter(r => active(r.state)), ...rows.filter(r => !active(r.state)).slice(0,L.historyRows)]
 }

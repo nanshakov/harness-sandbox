@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { setTimeout as sleep } from 'node:timers/promises'
+
+const tmp=mkdtempSync(join(tmpdir(),'panel-check-'))
+process.env.BOX_NETWORK=join(tmp,'network.json')
+process.env.BOX_WORKSPACE_CONFIG=join(tmp,'mounts.json')
+process.env.BOX_COOKIE_FILE=join(tmp,'example.json')
+writeFileSync(process.env.BOX_NETWORK,JSON.stringify({mode:'off',domains:[]}))
+writeFileSync(process.env.BOX_COOKIE_FILE,JSON.stringify({lab:{example:{cookies:[{name:'a',value:'synthetic'}]}}}))
+const {startPanel}=await import('../panel/server.mjs')
+const {toolServices}=await import('../environments.mjs')
+const {server,url,token}=await startPanel(0)
+const origin=new URL(url).origin
+const request=(action,data={},headers={})=>fetch(url+'api',{method:'POST',
+  headers:{origin,authorization:'Bearer '+token,'content-type':'application/json',...headers},
+  body:JSON.stringify({project:'lab',action,...data})})
+async function ok(action,data){
+  const res=await request(action,data)
+  const value=await res.json()
+  assert.equal(res.status,200,value.error)
+  return value
+}
+try{
+  assert.equal(server.address().address,'127.0.0.1')
+  assert.equal((await fetch(url)).status,200)
+  assert.equal((await fetch(url+'browser-cookies.local.json')).status,404)
+  assert.equal((await request('settings',{key:'limits'},{authorization:''})).status,403)
+  assert.equal((await request('settings',{key:'limits'},{origin:'https://example.org'})).status,403)
+  assert.equal((await request('settings',{key:'limits'},{origin:''})).status,403)
+  for(const [action,data] of [
+    ['settings',{key:'../manager.mjs'}],['model',{}],['stop',{}],['clear-cache',{}],['apply-wsl',{}],
+    ['test',{confirm:true,test:'../../x'}],['test',{confirm:true,test:'smoke --model'}],
+    ['powershell',{confirm:true}],['status',{project:'x;other'}],
+    ['run',{confirm:true,box:'node',command:'not a command',timeout:'',args:[]}],
+  ]) assert.equal((await request(action,data)).status,400)
+  assert.deepEqual(await ok('blocks'),['example'])
+  const net=await ok('settings',{key:'network'})
+  assert.equal((await request('save',{key:'network',value:{mode:'other'},stamp:net.stamp})).status,400)
+  const updated=await ok('save',{key:'network',value:{mode:'allowlist',domains:['example.org']},stamp:net.stamp})
+  assert.equal(updated.value.mode,'allowlist')
+  assert.equal((await request('save',{key:'network',value:net.value,stamp:-1})).status,400)
+  await ok('save',{key:'workspace',value:[{source:tmp,as:'test',mode:'ro'}],stamp:0})
+  assert.equal((await ok('settings',{key:'workspace'})).value[0].as,'test')
+  if(process.platform==='linux')assert.ok(toolServices({}).services.gateway.extra_hosts.includes('host.docker.internal:host-gateway'))
+  const {id}=await ok('test',{test:'config',confirm:true})
+  const signal=AbortSignal.timeout(30000)
+  for(;;){
+    signal.throwIfAborted()
+    const op=await ok('operation',{id})
+    if(op.code!==null){assert.equal(op.code,0,op.output);break}
+    await sleep(100)
+  }
+  assert.equal((await request('operation',{id,project:'other'})).status,400)
+  const cleanup={scope:'operations',id}
+  const preview=await ok('cleanup',cleanup)
+  assert.equal(preview.operations,1)
+  assert.equal((await ok('cleanup',{...cleanup,days:7})).operations,0)
+  assert.equal((await ok('cleanup',{...cleanup,project:'other'})).operations,0)
+  assert.equal((await request('cleanup',{...cleanup,apply:true,before:preview.before})).status,400)
+  assert.equal((await request('cleanup',{...cleanup,apply:true,confirm:true})).status,400)
+  assert.equal((await ok('operation',{id})).code,0)
+  const removed=await ok('cleanup',{...cleanup,apply:true,before:preview.before,confirm:true})
+  assert.equal(removed.operations,1)
+  assert.equal((await request('operation',{id})).status,400)
+  assert.equal((await ok('cleanup',cleanup)).records,0)
+  console.log('OK · '+process.platform+' · loopback, authentication, fixed actions, editor validation, project scope, background check')
+}finally{
+  server.close()
+  rmSync(tmp,{recursive:true,force:true})
+}

@@ -38,11 +38,13 @@ async function main(args) {
   if (target === 'help' || !target) {
     console.log('envtool boxes | list BOX | search [BOX] QUERY | info BOX NAME | [--timeout SECONDS] BOX NAME [FILE] [-- ARG ...] | history | logs ID [stdout|stderr]')
     console.log('envtool run --background [--timeout SECONDS] BOX NAME [FILE] [-- ARG ...] | jobs | status ID | wait ID | cancel ID | retry ID | logs ID [stdout|stderr] --follow')
+    console.log('envtool cleanup jobs|history|all [--days N] [--id UUID] [--before ISO] [--apply] (preview by default)')
     console.log('The worker runs in /work, shared with /home/node/workspace/tools/BOX.')
     console.log('The file is appended to the arguments unless a separate {file} argument is present.')
     return
   }
   if (target === 'jobs') return print(listJobs())
+  if (target === 'cleanup') return print(await control('cleanup',tool,rest))
   if (target === 'cancel' || target === 'retry') return print(await control(target, tool))
   if (target === 'status' || target === 'wait') {
     const row = await monitor(tool,target === 'wait')
@@ -58,8 +60,12 @@ async function main(args) {
   if (target === 'history') {
     const names = (await readdir(folder)).filter(f => /^\d{13}-[0-9a-f-]{36}\.json$/.test(f))
     for (const name of names.sort().reverse().slice(0, L.historyRows)) {
-      const { startedAt, id, box, tool, file, exitCode, durationMs } = JSON.parse(await readFile(folder + '/' + name, 'utf8'))
-      console.log(JSON.stringify({ startedAt, id, box, tool, file, exitCode, durationMs }))
+      try {
+        const { startedAt, id, box, tool, file, exitCode, durationMs } = JSON.parse(await readFile(folder + '/' + name, 'utf8'))
+        console.log(JSON.stringify({ startedAt, id, box, tool, file, exitCode, durationMs }))
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error
+      }
     }
     return
   }

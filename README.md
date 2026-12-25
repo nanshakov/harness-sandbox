@@ -6,9 +6,19 @@ Run one DeepSeek Harness chat with separate Node.js, Python 3.11, Kali Linux and
 
 For example, ask the agent to identify a file in Kali, extract fields with `jq` in Node.js and write a Python validation script. All three steps stay in one conversation. You can also run the same tools from PowerShell without loading a model.
 
+## Open the control panel
+
+On Windows, double-click [Start.vbs](Start.vbs) to open the browser without a terminal, or use [Start.bat](Start.bat). You can also run `node manager.mjs web` in the project directory. The original CLI menu is available through [Console.bat](Console.bat) or `node manager.mjs menu`.
+
+The panel works while containers are stopped. Choose a project, start its services, then open Harness. You can also inspect Docker services, search tools, manage background jobs, configure network and limits, mount files, load cookie blocks and run diagnostics. Starting the model is a separate Windows action. If you are updating an earlier installation, finish active jobs, rebuild the Harness image with `node manager.mjs build harness`, then run `node manager.mjs start`.
+
+**Keep the panel private.** It runs as your OS user and can control Docker. A local Node.js service binds to `127.0.0.1:47832` by default. Use the launcher for authenticated access. Keep the startup URL and the `.harness-panel` folder in your home directory private. Never expose the port or mount that folder in a project. Closing a tab leaves the service running. The power button beside Docker stops the panel while keeping your containers running.
+
+**Linux** · Run `./start.sh` or `node manager.mjs web` in a graphical session with Node.js 22.20+, a running Docker Engine, Compose v2 and `xdg-open`. Use absolute Linux paths. WSL controls and the Windows model launcher are hidden. The gateway maps `host.docker.internal` to Docker's host gateway. A model listening only on the host's loopback may be unreachable. The panel API has been tested in a Linux container. Full desktop deployment was tested on Windows.
+
 ## Try it without a model
 
-You need Windows, PowerShell, Docker Desktop running Linux containers with Compose v2, and Node.js 22.20 or newer. The first build downloads packages and requires several GB of disk space. Run these commands in PowerShell.
+The PowerShell example uses Windows, Docker Desktop with Linux containers, Compose v2 and Node.js 22.20 or newer. The first build downloads packages and requires several GB of disk space. Run these commands in PowerShell.
 
 ```powershell
 git clone https://github.com/nanshakov/harness-sandbox.git
@@ -38,7 +48,7 @@ node manager.mjs open
 
 Use a key file outside this checkout. The manager also accepts `STRATA_API_KEY` from the process environment. Keep the tokenized browser URL private. Select **`/home/node/workspace`** as the session root with workspace write access.
 
-To use the Windows menu, run `.\Start.bat` from the same shell and choose **1**. The optional **M** action uses [start-model.ps1](start-model.ps1) to start an already prepared Strata model. Set `MODEL_ID`, `STRATA_DATA_DIR` and credentials in PowerShell, plus `STRATA_CMD` if needed. Skip **M** when the server is already running.
+To use the Windows menu, run `.\Console.bat` from the same shell and choose **1**. The optional **M** action uses [start-model.ps1](start-model.ps1) to start an already prepared Strata model. Set `MODEL_ID`, `STRATA_DATA_DIR` and credentials in PowerShell, plus `STRATA_CMD` if needed. Skip **M** when the server is already running.
 
 ## How a job runs
 
@@ -86,7 +96,7 @@ Use `envtool list browser` inside Harness to discover all actions. Use `envtool 
 
 ### Optional sign-in
 
-Menu **B** edits the ignored `browser-cookies.local.json` on Windows. The [example](browser-cookies.example.json) groups sites by project. Enter only your own cookies for the exact HTTPS origin, without a trailing slash. Supply a name and value per cookie. Optional fields include `path`, `httpOnly`, `sameSite` and `expires` in Unix seconds. Secure is required. The manager never reads your browser profile.
+Console menu **B** edits the ignored `browser-cookies.local.json` on Windows. The [example](browser-cookies.example.json) groups sites by project. Enter only your own cookies for the exact HTTPS origin, without a trailing slash. Supply a name and value per cookie. Optional fields include `path`, `httpOnly`, `sameSite` and `expires` in Unix seconds. Secure is required. The manager never reads your browser profile.
 
 ```powershell
 node manager.mjs cookies edit
@@ -110,9 +120,24 @@ node manager.mjs tool logs ID stderr --follow
 node manager.mjs tool wait ID
 ```
 
-Put the script in `tools/python/` first. Replace ID with the returned identifier. Menu **J** manages jobs. The scheduler in Harness keeps the worker connection open across client exits. It queues tasks per worker and saves status in `.envtool/jobs/`. Use `cancel ID` to stop a job or `retry ID` to submit a new run using current inputs. Retry can repeat side effects. Arguments are retained only in memory for recent jobs. Stopping Harness or the worker can interrupt a job. Unfinished records are marked interrupted on startup and never replayed automatically.
+Put the script in `tools/python/` first. Replace ID with the returned identifier. Console menu **J** manages jobs. The scheduler in Harness keeps the worker connection open across client exits. It queues tasks per worker and saves status in `.envtool/jobs/`. Use `cancel ID` to stop a job or `retry ID` to submit a new run using current inputs. Retry can repeat side effects. Arguments are retained only in memory for recent jobs. Stopping Harness or the worker can interrupt a job. Unfinished records are marked interrupted on startup and never replayed automatically.
 
 On an idle default installation, run `node test/jobs.mjs`, `node test/browser.mjs` and `node test/browser-cookies.mjs`. These checks use synthetic data without model inference. The browser test replaces the active tab.
+
+## Clean up completed work
+
+Use **Очистить** in Jobs, Call history or Panel operations. Filter by age or open an individual record. The preview includes entries outside the displayed history window. The same actions are available under **D** in the console menu.
+
+```powershell
+node manager.mjs cleanup all
+node manager.mjs cleanup history --days 30
+node manager.mjs cleanup jobs --id UUID
+node manager.mjs cleanup operations
+```
+
+These commands only preview. **Add `--apply` to permanently delete the selected records.** Reuse the preview timestamp with `--before ISO_TIMESTAMP` and keep any ID filter. The `jobs` scope removes completed jobs, their logs and retry state. The `history` scope removes summaries and stdout/stderr while preserving background job status. The `operations` scope clears completed actions in panel memory. The `all` scope combines them for the selected project. Running and queued jobs, project files, chats and cookies are preserved.
+
+Inside Harness, `envtool cleanup jobs|history|all` manages the container records. Only the host manager can clear the panel's memory.
 
 ## Configuration and trust boundaries
 
@@ -139,6 +164,8 @@ node test/config.mjs
 node test/workspace.mjs
 node test/network.mjs
 node test/prompt.mjs
+node test/panel.mjs
+node test/cleanup.mjs
 ```
 
 With the default project running, use `node test/harness.mjs`, `node test/smoke.mjs` and `node test/python.mjs` for integration checks. These commands do not generate model responses. The Russian [operations guide](GUIDE.ru.md) covers the menu, Android test, offline wheels, mount examples and troubleshooting. Open [Guide.html](Guide.html) locally for the formatted guide.
