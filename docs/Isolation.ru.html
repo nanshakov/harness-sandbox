@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Harness Sandbox · Изоляция в Harness Sandbox</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-padding-top:22px}
+body{margin:0;color:#1c303a;background:#fcfcf9;font:16px/1.6 "Segoe UI",Arial,sans-serif}
+.layout{max-width:1260px;margin:auto;display:grid;grid-template-columns:265px minmax(0,1fr)}
+aside{position:sticky;top:0;height:100vh;overflow:auto;padding:40px 22px 40px 24px;border-right:1px solid #d5e0df}
+main{padding:42px clamp(28px,5vw,82px) 90px;min-width:0}
+a{color:#006961;text-underline-offset:3px}
+a:hover,a:focus{color:#a34715}
+nav{counter-reset:section;margin:20px 0}
+nav a{display:flex;align-items:baseline;gap:12px;padding:8px 0;text-decoration:none;font-size:14px;line-height:1.35;color:#294a55}
+nav a:before{counter-increment:section;content:counter(section,decimal-leading-zero);font:12px Consolas,monospace;color:#59817e}
+.brand{font-size:19px;color:#143841;text-decoration:none;font-weight:700;letter-spacing:-.4px}
+.label{font-weight:600;letter-spacing:1.6px;font-size:12px;text-transform:uppercase;color:#006961}
+.note{font-size:13px;border-top:1px solid #d5e0df;padding-top:16px;color:#506874}
+h1,h2,h3{line-height:1.16;color:#143841;text-wrap:balance}
+h1{font-size:clamp(34px,4vw,48px);letter-spacing:-1.6px;margin:12px 0 24px;max-width:680px}
+h1+p{font-size:18px;color:#395360}
+h2{font-size:28px;letter-spacing:-.65px;border-top:1px solid #c9d8d8;padding-top:30px;margin:50px 0 20px}
+h2:target,h3:target{color:#006961}
+h3{font-size:21px;margin:30px 0 12px}
+ol{padding-left:24px}li{padding-left:6px;margin:10px 0}li::marker{font-weight:bold;color:#006961}
+code{font: .91em/1.5 Consolas,monospace;overflow-wrap:anywhere;background:#e8efeb;padding:2px 4px;border-radius:4px}
+pre{background:#102e36;color:#e3f7ef;padding:22px 24px;border-radius:9px;overflow:auto;line-height:1.4}
+pre code{font-size:14px;background:none;padding:0;overflow-wrap:normal}
+blockquote{background:#e8f4ef;border-left:4px solid #138170;margin:16px 0;padding:16px 22px}
+blockquote p{margin:0}
+.table{overflow:auto;margin:22px 0;border:1px solid #cedcdb;border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5}
+th,td{text-align:left;vertical-align:top;padding:12px 14px;min-width:96px}
+th{color:#15494a;background:#e4eeeb;font-size:14px}
+td{border-top:1px solid #dde6e4}
+tr:nth-child(even){background:#f4f7f5}
+td:first-child{font-weight:600}
+@media(max-width:850px){.layout{display:block}aside{height:auto;position:static;border-right:0;border-bottom:1px solid #d5e0df;padding:20px}
+main{padding:24px 20px 60px}nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 12px;margin:12px 0 0}.note{display:none}nav a{font-size:13px}}
+@media print{body{font-size:10pt;background:white}.layout{display:block}aside,.label{display:none}main{padding:0}
+h2,h3{break-after:avoid;margin:20px 0 10px;padding-top:10px}h1{font-size:26pt}h2{font-size:17pt}h3{font-size:13pt}
+tr,pre,blockquote{break-inside:avoid}pre,pre code{color:black;background:#eee;white-space:pre-wrap;overflow-wrap:anywhere;font-size:9pt}
+.table{overflow:visible}th,td{font-size:9pt;padding:6px}a{color:inherit}}
+figure{margin:28px 0;border:1px solid #c9dcd7;border-radius:12px;background:white;overflow:hidden;break-inside:avoid}
+figcaption,dialog header,dialog footer,.controls{display:flex;gap:12px;align-items:center;justify-content:space-between}
+figcaption,dialog header,dialog footer{background:#edf5f2;color:#144941;font-weight:600;padding:12px 18px;font-size:15px}
+figure img{display:block;margin:20px auto;max-height:830px;object-fit:contain}
+button{color:#fff;background:#006961;border:0;border-radius:6px;cursor:pointer;padding:9px 13px;font:600 14px "Segoe UI",Arial,sans-serif;white-space:nowrap}
+button:hover{background:#114b47}button:focus-visible{outline:3px solid #cc7d20;outline-offset:3px}button:disabled{opacity:.6}
+dialog{border:none;border-radius:14px;padding:0;width:min(1240px,96vw);height:94vh;height:94dvh;color:#173b39}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgba(9,34,41,.75)}
+.stage{flex:1;overflow:auto;display:flex;min-height:0;padding:16px}
+.stage img{margin:auto;flex-shrink:0;align-self:flex-start}dialog footer{justify-content:flex-start;flex-wrap:wrap;font-size:13px;font-weight:400}
+dialog small{margin-left:auto;font-size:12px}.controls{gap:4px}.controls button{font-size:16px;min-width:40px}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:600px){figcaption,dialog header,dialog footer{padding:10px;font-size:13px;gap:8px}button{padding:8px;font-size:13px}dialog small{margin-left:0}figure img{margin:12px auto}}
+@media print{dialog,dialog[open],button{display:none}figure img{max-height:155mm}}
+</style>
+</head>
+<body id="top"><div class="layout">
+<aside><a class="brand" href="#top">Harness Sandbox</a>
+<nav aria-label="Содержание"><a href="#1-что-защищает-эта-архитектура">Что защищает эта архитектура</a>
+<a href="#2-зачем-нужны-unix-сокеты">Зачем нужны Unix-сокеты</a>
+<a href="#3-карта-подключений">Карта подключений</a>
+<a href="#4-один-вызов-от-начала-до-конца">Один вызов от начала до конца</a>
+<a href="#5-какие-настройки-ограничивают-процесс">Какие настройки ограничивают процесс</a>
+<a href="#6-где-могут-остаться-данные">Где могут остаться данные</a>
+<a href="#7-шлюз-и-три-разных-вида-доступа">Шлюз и три разных вида доступа</a>
+<a href="#8-практикум-без-запуска-модели">Практикум без запуска модели</a></nav>
+<p class="note">Для поиска по руководству нажмите Ctrl + F. Схемы встроены в файл. Нажмите «Увеличить» для просмотра.</p>
+</aside>
+<main><div class="label">Windows &nbsp; / &nbsp; Docker Desktop &nbsp; / &nbsp; WSL 2</div>
+<h1 id="изоляция-в-harness-sandbox">Изоляция в Harness Sandbox</h1>
+<p><a href="Isolation.en.html">English</a> · <a href="../README.ru.md">README</a> · <a href="../Guide.html">Руководство</a></p>
+<p><strong>Может ли программа в Kali прочитать файл из Python?</strong> В стандартном проекте у Kali нет ни тома Python, ни сокета для вызова его команд. Но Harness подключён к обоим окружениям. Он может прочитать результат Python и передать его в Kali. Поэтому при оценке доступа важно учитывать и прямые связи, и действия посредника.</p>
+<p>В <a href="#top">HTML-версии</a> схемы можно увеличивать. Для чтения без сети откройте файл локально. Перерисовка через <a href="https://mermaid.js.org/config/usage.html">Mermaid</a> загружает библиотеку с jsDelivr только по кнопке.</p>
+<p>Это руководство описывает Linux-контейнеры Docker Desktop под Windows. В примерах используются штатные имена сервисов. Фактические настройки конкретного запуска смотрите через <code>node manager.mjs config</code> и <code>docker inspect</code>.</p>
+<blockquote>
+<p><strong>Для конфиденциального проекта</strong> используйте отдельное имя проекта, подключайте только нужные файлы и отключите оба прокси загрузок. Даже после этого содержимое диалога может попасть на сервер модели. Пример настройки и команды проверки приведены в конце.</p>
+</blockquote>
+<h2 id="1-что-защищает-эта-архитектура">1. Что защищает эта архитектура</h2>
+<p>Единица хранения — проект Docker Compose. Внутри проекта есть один Harness и по одному контейнеру на каждое окружение. Задания одного окружения используют общий каталог и одного пользователя. Новый диалог сохраняет доступ к тем же файлам.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Что хотим ограничить</th>
+<th>За счёт чего</th>
+<th>Что остаётся возможным</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Прямое обращение одного обработчика к другому</td>
+<td>Отдельные сетевые пространства и тома. Соседние сокеты не смонтированы</td>
+<td>Harness может передавать данные в обе стороны</td>
+</tr>
+<tr>
+<td>Изменение Windows из контейнера</td>
+<td>По умолчанию нет подключённых каталогов Windows. Docker API не передаётся</td>
+<td>Явное подключение <code>rw</code> позволяет менять оригиналы</td>
+</tr>
+<tr>
+<td>Изменение системных программ</td>
+<td>Корневая файловая система только для чтения, UID 1000, сброшены Linux capabilities</td>
+<td>Программы и зависимости в рабочих томах можно изменять и запускать</td>
+</tr>
+<tr>
+<td>Чтение ключа модели из обработчика</td>
+<td>Файл ключа находится во временной файловой системе шлюза</td>
+<td>Harness может отправлять разрешённые запросы от имени владельца ключа</td>
+</tr>
+<tr>
+<td>Неконтролируемые сетевые соединения</td>
+<td>У Harness и обработчиков только loopback. У шлюза есть сеть и выделенные каналы</td>
+<td>По умолчанию включены публичные подключения Harness и доступ Python к PyPI</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Кому мы доверяем.</strong> Владелец Windows и администратор Docker управляют образами, подключениями и томами. Менеджер, шлюз, Harness, браузер и сервер модели обрабатывают чувствительные данные. Компрометация Harness затрагивает все доступные ему рабочие папки. Администратор Docker может получить доступ к томам вне правил проекта. Контейнеры разделяют ядро Linux. Для намеренно враждебного кода или взаимно недоверяющих пользователей нужна более сильная граница, например отдельная одноразовая виртуальная машина без личных данных. См. <a href="https://docs.docker.com/engine/security/">модель безопасности Docker Engine</a>.</p>
+<h2 id="2-зачем-нужны-unix-сокеты">2. Зачем нужны Unix-сокеты</h2>
+<p>Программа должна попросить Python запустить тесты, но ей не требуется управлять контейнерами. Поэтому менеджер на Windows владеет жизненным циклом контейнеров, а агент получает доступ к конкретному процессу внутри каждого из них.</p>
+<figure><figcaption><span>01 · Два тома для одного обработчика</span><button type="button" aria-label="Увеличить · Два тома для одного обработчика">Увеличить ↗</button></figcaption><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGlkPSJoczAiIGNsYXNzPSJtZXJtYWlkIG1lcm1haWQtZmxvd2NoYXJ0IiB2aWV3Qm94PSIwIDAgNDAwIDMzNSIgd2lkdGg9IjEwMCUiIHJvbGU9ImltZyIgYXJpYS1yb2xlZGVzY3JpcHRpb249ImZsb3djaGFydCIgZGF0YS1tZXJtYWlkLXZlcnNpb249IjEzLjAuMCIgc3R5bGU9Im1heC13aWR0aDo0MDBweCIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjE2Ij48ZyBjbGFzcz0iZWRnZVBhdGhzIiBmaWxsPSJub25lIiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0hfUl8wIiBkYXRhLWFzdD0iZTpIJmd0O1IiPjxwYXRoIGQ9Ik0xNjIsNTYuNEwxNjIsNjkuNEE1LDUgMCAwLDEgMTU3LDc0LjRMMTAzLDc0LjRBNSw1IDAgMCwwIDk4LDc5LjRMOTgsMTI2LjgiIGZpbGw9Im5vbmUiLz48cGF0aCBjbGFzcz0ibWFya2VyIiBkPSJNOTgsMTMzLjhMOTQsMTI1LjhMMTAyLDEyNS44WiIgZmlsbD0iIzQwNmQ3NiIgc3Ryb2tlPSJub25lIi8+PC9nPjxnIGNsYXNzPSJlZGdlIGZsb3djaGFydC1saW5rIGVkZ2UtdGhpY2tuZXNzLW5vcm1hbCBlZGdlLXBhdHRlcm4tc29saWQiIGRhdGEtaWQ9IkxfSF9XXzAiIGRhdGEtYXN0PSJlOkgmZ3Q7VyI+PHBhdGggZD0iTTIzOCw2My40TDIzOCw2OS40QTUsNSAwIDAsMCAyNDMsNzQuNEwyOTcsNzQuNEE1LDUgMCAwLDEgMzAyLDc5LjRMMzAyLDEzNiIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik0yMzgsNTYuNEwyNDIsNjQuNEwyMzQsNjQuNFoiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik0zMDIsMTQzTDI5OCwxMzVMMzA2LDEzNVoiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjwvZz48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX1JfUF8wIiBkYXRhLWFzdD0iZTpSJmd0O1AiPjxwYXRoIGQ9Ik05OCwyMDAuNkw5OCwyNTVBNSw1IDAgMCwwIDEwMywyNjBMMTU3LDI2MEE1LDUgMCAwLDEgMTYyLDI2NUwxNjIsMjcxIiBmaWxsPSJub25lIi8+PHBhdGggY2xhc3M9Im1hcmtlciIgZD0iTTE2MiwyNzhMMTU4LDI3MEwxNjYsMjcwWiIgZmlsbD0iIzQwNmQ3NiIgc3Ryb2tlPSJub25lIi8+PC9nPjxnIGNsYXNzPSJlZGdlIGZsb3djaGFydC1saW5rIGVkZ2UtdGhpY2tuZXNzLW5vcm1hbCBlZGdlLXBhdHRlcm4tc29saWQiIGRhdGEtaWQ9IkxfV19QXzAiIGRhdGEtYXN0PSJlOlcmZ3Q7UCI+PHBhdGggZD0iTTMwMiwxOTguNEwzMDIsMjU1QTUsNSAwIDAsMSAyOTcsMjYwTDI0MywyNjBBNSw1IDAgMCwwIDIzOCwyNjVMMjM4LDI3MSIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik0zMDIsMTkxLjRMMzA2LDE5OS40TDI5OCwxOTkuNFoiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik0yMzgsMjc4TDIzNCwyNzBMMjQyLDI3MFoiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjwvZz48L2c+PGcgY2xhc3M9ImVkZ2VMYWJlbHMiPjxnIGNsYXNzPSJlZGdlTGFiZWwiIGRhdGEtaWQ9IkxfSF9SXzAiPjxyZWN0IHg9IjMxLjgzIiB5PSI5Mi40IiB3aWR0aD0iMTMyLjM0IiBoZWlnaHQ9IjI2LjQiIHJ4PSI2IiBmaWxsPSIjZjRmNGY0IiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM0M2IiIHg9Ijk4IiB5PSIxMTAuODgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPmVudnRvb2wgcHl0aG9uIOKApjwvdGV4dD48L2c+PGcgY2xhc3M9ImVkZ2VMYWJlbCIgZGF0YS1pZD0iTF9IX1dfMCI+PHJlY3QgeD0iMjQ4LjY0IiB5PSI5Mi40IiB3aWR0aD0iMTA2LjcyIiBoZWlnaHQ9IjI2LjQiIHJ4PSI2IiBmaWxsPSIjZjRmNGY0IiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM0M2IiIHg9IjMwMiIgeT0iMTEwLjg4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj50b29scy9weXRob24vPC90ZXh0PjwvZz48ZyBjbGFzcz0iZWRnZUxhYmVsIiBkYXRhLWlkPSJMX1JfUF8wIj48cmVjdCB4PSIyMC42NiIgeT0iMjE1LjYiIHdpZHRoPSIxNTQuNjkiIGhlaWdodD0iMjYuNCIgcng9IjYiIGZpbGw9IiNmNGY0ZjQiIHN0cm9rZT0iIzQwNmQ3NiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzQzYiIgeD0iOTgiIHk9IjIzNC4wOCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+SFRUUCDCtyBVbml4IHNvY2tldDwvdGV4dD48L2c+PGcgY2xhc3M9ImVkZ2VMYWJlbCIgZGF0YS1pZD0iTF9XX1BfMCI+PHJlY3QgeD0iMjcyLjY2IiB5PSIyMTUuNiIgd2lkdGg9IjU4LjY3IiBoZWlnaHQ9IjI2LjQiIHJ4PSI2IiBmaWxsPSIjZjRmNGY0IiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM0M2IiIHg9IjMwMiIgeT0iMjM0LjA4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4vd29yay88L3RleHQ+PC9nPjwvZz48ZyBjbGFzcz0ibm9kZXMiIGZpbGw9IiMxNjM0M2IiPjxnIGNsYXNzPSJub2RlIGRlZmF1bHQgY29yZSIgZGF0YS1pZD0iSCIgZGF0YS1hc3Q9Im46SCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjAwLDMyLjIpIj48cmVjdCB4PSItOTAiIHk9Ii0yNC4yIiB3aWR0aD0iMTgwIiBoZWlnaHQ9IjQ4LjQiIGZpbGw9IiNkM2YwZTkiIHN0cm9rZT0iIzE2NzY2MiIgc3Ryb2tlLXdpZHRoPSIycHgiLz48dGV4dCBmaWxsPSIjMGE0NTNlIiB4PSIwIiB5PSI1LjI4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5IYXJuZXNzPC90ZXh0PjwvZz48ZyBjbGFzcz0ibm9kZSBkZWZhdWx0IHdvcmtlciIgZGF0YS1pZD0iUiIgZGF0YS1hc3Q9Im46UiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoOTgsMTY3LjIpIj48cmVjdCB4PSItOTAiIHk9Ii0zMy40IiB3aWR0aD0iMTgwIiBoZWlnaHQ9IjY2LjgiIGZpbGw9IiNlN2VmZmMiIHN0cm9rZT0iIzUyNzNhMSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzU2MyIgdGV4dC1hbmNob3I9Im1pZGRsZSIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+PHRzcGFuIHg9IjAiIHk9Ii0zLjkyIj5weXRob24tcnBjIMK3PC90c3Bhbj48dHNwYW4geD0iMCIgeT0iMTQuNDgiPnJwYy5zb2NrPC90c3Bhbj48L3RleHQ+PC9nPjxnIGNsYXNzPSJub2RlIGRlZmF1bHQgZWRnZSIgZGF0YS1pZD0iVyIgZGF0YS1hc3Q9Im46VyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzAyLDE2Ny4yKSI+PHJlY3QgeD0iLTkwIiB5PSItMjQuMiIgd2lkdGg9IjE4MCIgaGVpZ2h0PSI0OC40IiBmaWxsPSIjZmZmMGQ2IiBzdHJva2U9IiNiMzcwMWYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiM2NjQxMGMiIHg9IjAiIHk9IjUuMjgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPnB5dGhvbi13b3JrPC90ZXh0PjwvZz48ZyBjbGFzcz0ibm9kZSBkZWZhdWx0IGNvcmUiIGRhdGEtaWQ9IlAiIGRhdGEtYXN0PSJuOlAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIwMCwzMDIuMikiPjxyZWN0IHg9Ii05MCIgeT0iLTI0LjIiIHdpZHRoPSIxODAiIGhlaWdodD0iNDguNCIgZmlsbD0iI2QzZjBlOSIgc3Ryb2tlPSIjMTY3NjYyIiBzdHJva2Utd2lkdGg9IjJweCIvPjx0ZXh0IGZpbGw9IiMwYTQ1M2UiIHg9IjAiIHk9IjUuMjgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPnB5dGhvbi10b29sczwvdGV4dD48L2c+PC9nPjwvc3ZnPg==" data-size="400 335" alt="Два тома для одного обработчика" style="width:min(100%,460px)"></figure><p>Unix domain socket с именем в файловой системе — локальная точка подключения в ядре Linux. В Python это <code>/links/tools/rpc.sock</code>, а в Harness — <code>/links/tools/python/rpc.sock</code>. Оба пути указывают на один сокет. По нему идёт двусторонний поток байтов. Содержимое запроса не записывается в файл сокета. Удаление контейнера обрывает соединение. При старте слушатель удаляет оставшееся имя сокета и создаёт новое.</p>
+<p><strong>Почему выбран этот транспорт</strong></p>
+<ul>
+<li>Для каждого окружения можно выдать доступ через один том. Рабочим контейнерам не нужна общая IP-сеть, не нужно открывать порты или настраивать DNS между ними.</li>
+<li>Здесь достаточно одного локального вызова с аргументами и потоками вывода. SSH добавил бы сервер, учётные записи и обслуживание ключей. Для удалённой машины потребовался бы другой транспорт с проверкой подлинности.</li>
+<li>Сокет Docker Engine даёт доступ к управлению контейнерами. В эту схему он не входит. Внутри <code>rpc.sock</code> работает небольшой HTTP-сервис с каталогом и запуском команд.</li>
+</ul>
+<p><strong>Почему через том <code>ro</code> можно запустить команду.</strong> Рабочий процесс создаёт сокет в своём томе с правом записи. Harness видит каталог сокета только для чтения и не может удалить или заменить его запись через эту точку монтирования. Linux отдельно проверяет права прохода по пути и записи на объект сокета для подключения. После соединения данные идут в обе стороны. Параметр <code>ro</code> не ограничивает методы HTTP.</p>
+<p>Сам протокол не шифрует сообщения, не проверяет отдельный токен пользователя и не различает диалоги. Процесс с доступом к сокету и подходящими правами может вызвать сервис. Одинаковый UID 1000 упрощает взаимодействие. Разделение между обработчиками обеспечивает набор подключений. См. <a href="https://man7.org/linux/man-pages/man7/unix.7.html">unix(7)</a>, <a href="../runtime/relay.mjs">relay.mjs</a> и <a href="../runtime/rpc.mjs">rpc.mjs</a>.</p>
+<h2 id="3-карта-подключений">3. Карта подключений</h2>
+<figure><figcaption><span>02 · Путь от браузера к инструментам</span><button type="button" aria-label="Увеличить · Путь от браузера к инструментам">Увеличить ↗</button></figcaption><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGlkPSJoczEiIGNsYXNzPSJtZXJtYWlkIG1lcm1haWQtZmxvd2NoYXJ0IiB2aWV3Qm94PSIwIDAgNjA0IDQ2NCIgd2lkdGg9IjEwMCUiIHJvbGU9ImltZyIgYXJpYS1yb2xlZGVzY3JpcHRpb249ImZsb3djaGFydCIgZGF0YS1tZXJtYWlkLXZlcnNpb249IjEzLjAuMCIgc3R5bGU9Im1heC13aWR0aDo2MDRweCIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjE2Ij48ZyBjbGFzcz0iZWRnZVBhdGhzIiBmaWxsPSJub25lIiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0JfR18wIiBkYXRhLWFzdD0iZTpCJmd0O0ciPjxwYXRoIGQ9Ik0zNjIuOSw3NC44TDM2Mi45LDEyNC4yIiBmaWxsPSJub25lIi8+PHBhdGggY2xhc3M9Im1hcmtlciIgZD0iTTM2Mi45LDEzMS4yTDM1OC45LDEyMy4yTDM2Ni45LDEyMy4yWiIgZmlsbD0iIzQwNmQ3NiIgc3Ryb2tlPSJub25lIi8+PC9nPjxnIGNsYXNzPSJlZGdlIGZsb3djaGFydC1saW5rIGVkZ2UtdGhpY2tuZXNzLW5vcm1hbCBlZGdlLXBhdHRlcm4tc29saWQiIGRhdGEtaWQ9IkxfR19IXzAiIGRhdGEtYXN0PSJlOkcmZ3Q7SCI+PHBhdGggZD0iTTMwOS40NSwxNzkuNkwzMDkuNDUsMTkyLjZBNSw1IDAgMCwxIDMwNC40NSwxOTcuNkwxOTMuMTksMTk3LjZBNSw1IDAgMCwwIDE4OC4xOSwyMDIuNkwxODguMTksMjU1QTUsNSAwIDAsMCAxOTMuMTksMjYwTDI1OSwyNjBBNSw1IDAgMCwxIDI2NCwyNjVMMjY0LDI3MSIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik0yNjQsMjc4TDI2MCwyNzBMMjY4LDI3MFoiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjwvZz48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0hfR18wIiBkYXRhLWFzdD0iZTpIJmd0O0ciPjxwYXRoIGQ9Ik0zMTAsMjc4TDMxMCwyMDIuNkE1LDUgMCAwLDEgMzE1LDE5Ny42TDMyMC40NSwxOTcuNkE1LDUgMCAwLDAgMzI1LjQ1LDE5Mi42TDMyNS40NSwxODYuNiIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik0zMjUuNDUsMTc5LjZMMzI5LjQ1LDE4Ny42TDMyMS40NSwxODcuNloiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjwvZz48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0dfTV8wIiBkYXRhLWFzdD0iZTpHJmd0O00iPjxwYXRoIGQ9Ik00MDAuOSwxNzkuNkw0MDAuOSwxOTIuNkE1LDUgMCAwLDAgNDA1LjksMTk3LjZMNTAxLDE5Ny42QTUsNSAwIDAsMSA1MDYsMjAyLjZMNTA2LDI3MSIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik01MDYsMjc4TDUwMiwyNzBMNTEwLDI3MFoiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjwvZz48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0hfTl8wIiBkYXRhLWFzdD0iZTpIJmd0O04iPjxwYXRoIGQ9Ik0yNjQsMzI2LjRMMjY0LDMzOS40QTUsNSAwIDAsMSAyNTksMzQ0LjRMMTAzLDM0NC40QTUsNSAwIDAsMCA5OCwzNDkuNEw5OCw0MDAuMyIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik05OCw0MDcuM0w5NCwzOTkuM0wxMDIsMzk5LjNaIiBmaWxsPSIjNDA2ZDc2IiBzdHJva2U9Im5vbmUiLz48L2c+PGcgY2xhc3M9ImVkZ2UgZmxvd2NoYXJ0LWxpbmsgZWRnZS10aGlja25lc3Mtbm9ybWFsIGVkZ2UtcGF0dGVybi1zb2xpZCIgZGF0YS1pZD0iTF9IX1BfMCIgZGF0YS1hc3Q9ImU6SCZndDtQIj48cGF0aCBkPSJNMzAyLDMyNi40TDMwMiw0MDAuMyIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik0zMDIsNDA3LjNMMjk4LDM5OS4zTDMwNiwzOTkuM1oiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjwvZz48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0hfS18wIiBkYXRhLWFzdD0iZTpIJmd0O0siPjxwYXRoIGQ9Ik0zNDAsMzI2LjRMMzQwLDMzOS40QTUsNSAwIDAsMCAzNDUsMzQ0LjRMNTAxLDM0NC40QTUsNSAwIDAsMSA1MDYsMzQ5LjRMNTA2LDQwMC4zIiBmaWxsPSJub25lIi8+PHBhdGggY2xhc3M9Im1hcmtlciIgZD0iTTUwNiw0MDcuM0w1MDIsMzk5LjNMNTEwLDM5OS4zWiIgZmlsbD0iIzQwNmQ3NiIgc3Ryb2tlPSJub25lIi8+PC9nPjwvZz48ZyBjbGFzcz0iZWRnZUxhYmVscyI+PGcgY2xhc3M9ImVkZ2VMYWJlbCIgZGF0YS1pZD0iTF9CX0dfMCI+PHJlY3QgeD0iMjcxLjIyIiB5PSI4Ni4zIiB3aWR0aD0iMTgzLjM2IiBoZWlnaHQ9IjI2LjQiIHJ4PSI2IiBmaWxsPSIjZjRmNGY0IiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM0M2IiIHg9IjM2Mi45IiB5PSIxMDQuNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjEyNy4wLjAuMSDCtyDQv9C+0YDRgiBEb2NrZXI8L3RleHQ+PC9nPjxnIGNsYXNzPSJlZGdlTGFiZWwiIGRhdGEtaWQ9IkxfR19IXzAiPjxyZWN0IHg9IjEzMy4wNiIgeT0iMjE1LjYiIHdpZHRoPSIxMTAuMjYiIGhlaWdodD0iMjYuNCIgcng9IjYiIGZpbGw9IiNmNGY0ZjQiIHN0cm9rZT0iIzQwNmQ3NiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzQzYiIgeD0iMTg4LjE5IiB5PSIyMzQuMDgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPmhhcm5lc3Muc29jazwvdGV4dD48L2c+PGcgY2xhc3M9ImVkZ2VMYWJlbCIgZGF0YS1pZD0iTF9IX0dfMCI+PHJlY3QgeD0iMjYzLjMyIiB5PSIyMTUuNiIgd2lkdGg9IjkzLjM2IiBoZWlnaHQ9IjI2LjQiIHJ4PSI2IiBmaWxsPSIjZjRmNGY0IiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM0M2IiIHg9IjMxMCIgeT0iMjM0LjA4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5zdHJhdGEuc29jazwvdGV4dD48L2c+PGcgY2xhc3M9ImVkZ2VMYWJlbCIgZGF0YS1pZD0iTF9HX01fMCI+PHJlY3QgeD0iNDgwLjIxIiB5PSIyMTUuNiIgd2lkdGg9IjUxLjU4IiBoZWlnaHQ9IjI2LjQiIHJ4PSI2IiBmaWxsPSIjZjRmNGY0IiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM0M2IiIHg9IjUwNiIgeT0iMjM0LjA4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj44MDkxPC90ZXh0PjwvZz48ZyBjbGFzcz0iZWRnZUxhYmVsIiBkYXRhLWlkPSJMX0hfTl8wIj48cmVjdCB4PSI1OC40MyIgeT0iMzYyLjQiIHdpZHRoPSI3OS4xNCIgaGVpZ2h0PSIyNi40IiByeD0iNiIgZmlsbD0iI2Y0ZjRmNCIgc3Ryb2tlPSIjNDA2ZDc2IiBzdHJva2Utd2lkdGg9IjEiLz48dGV4dCBmaWxsPSIjMTYzNDNiIiB4PSI5OCIgeT0iMzgwLjg4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5ub2RlLXJwYzwvdGV4dD48L2c+PGcgY2xhc3M9ImVkZ2VMYWJlbCIgZGF0YS1pZD0iTF9IX1BfMCI+PHJlY3QgeD0iMjU2LjIxIiB5PSIzNjIuNCIgd2lkdGg9IjkxLjU4IiBoZWlnaHQ9IjI2LjQiIHJ4PSI2IiBmaWxsPSIjZjRmNGY0IiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM0M2IiIHg9IjMwMiIgeT0iMzgwLjg4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5weXRob24tcnBjPC90ZXh0PjwvZz48ZyBjbGFzcz0iZWRnZUxhYmVsIiBkYXRhLWlkPSJMX0hfS18wIj48cmVjdCB4PSI0NzIuMjIiIHk9IjM2Mi40IiB3aWR0aD0iNjcuNTUiIGhlaWdodD0iMjYuNCIgcng9IjYiIGZpbGw9IiNmNGY0ZjQiIHN0cm9rZT0iIzQwNmQ3NiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzQzYiIgeD0iNTA2IiB5PSIzODAuODgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPmthbGktcnBjPC90ZXh0PjwvZz48L2c+PGcgY2xhc3M9Im5vZGVzIiBmaWxsPSIjMTYzNDNiIj48ZyBjbGFzcz0ibm9kZSBkZWZhdWx0IGVkZ2UiIGRhdGEtaWQ9IkIiIGRhdGEtYXN0PSJuOkIiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDM2Mi45LDQxLjQpIj48cmVjdCB4PSItOTAiIHk9Ii0zMy40IiB3aWR0aD0iMTgwIiBoZWlnaHQ9IjY2LjgiIGZpbGw9IiNmZmYwZDYiIHN0cm9rZT0iI2IzNzAxZiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzY2NDEwYyIgdGV4dC1hbmNob3I9Im1pZGRsZSIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+PHRzcGFuIHg9IjAiIHk9Ii0zLjkyIj7QkdGA0LDRg9C30LXRgDwvdHNwYW4+PHRzcGFuIHg9IjAiIHk9IjE0LjQ4Ij5XaW5kb3dzPC90c3Bhbj48L3RleHQ+PC9nPjxnIGNsYXNzPSJub2RlIGRlZmF1bHQgY29yZSIgZGF0YS1pZD0iRyIgZGF0YS1hc3Q9Im46RyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzYyLjksMTU1LjQpIj48cmVjdCB4PSItOTAiIHk9Ii0yNC4yIiB3aWR0aD0iMTgwIiBoZWlnaHQ9IjQ4LjQiIGZpbGw9IiNkM2YwZTkiIHN0cm9rZT0iIzE2NzY2MiIgc3Ryb2tlLXdpZHRoPSIycHgiLz48dGV4dCBmaWxsPSIjMGE0NTNlIiB4PSIwIiB5PSI1LjI4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5HYXRld2F5IMK3IDMwODI8L3RleHQ+PC9nPjxnIGNsYXNzPSJub2RlIGRlZmF1bHQgY29yZSIgZGF0YS1pZD0iSCIgZGF0YS1hc3Q9Im46SCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzAyLDMwMi4yKSI+PHJlY3QgeD0iLTkwIiB5PSItMjQuMiIgd2lkdGg9IjE4MCIgaGVpZ2h0PSI0OC40IiBmaWxsPSIjZDNmMGU5IiBzdHJva2U9IiMxNjc2NjIiIHN0cm9rZS13aWR0aD0iMnB4Ii8+PHRleHQgZmlsbD0iIzBhNDUzZSIgeD0iMCIgeT0iNS4yOCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+SGFybmVzcyDCtyAzMDgwPC90ZXh0PjwvZz48ZyBjbGFzcz0ibm9kZSBkZWZhdWx0IGVkZ2UiIGRhdGEtaWQ9Ik0iIGRhdGEtYXN0PSJuOk0iIHRyYW5zZm9ybT0idHJhbnNsYXRlKDUwNiwzMDIuMikiPjxyZWN0IHg9Ii05MCIgeT0iLTI0LjIiIHdpZHRoPSIxODAiIGhlaWdodD0iNDguNCIgZmlsbD0iI2ZmZjBkNiIgc3Ryb2tlPSIjYjM3MDFmIiBzdHJva2Utd2lkdGg9IjEiLz48dGV4dCBmaWxsPSIjNjY0MTBjIiB4PSIwIiB5PSI1LjI4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7QodC10YDQstC10YAg0LzQvtC00LXQu9C4PC90ZXh0PjwvZz48ZyBjbGFzcz0ibm9kZSBkZWZhdWx0IHdvcmtlciIgZGF0YS1pZD0iTiIgZGF0YS1hc3Q9Im46TiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoOTgsNDMxLjUpIj48cmVjdCB4PSItOTAiIHk9Ii0yNC4yIiB3aWR0aD0iMTgwIiBoZWlnaHQ9IjQ4LjQiIGZpbGw9IiNlN2VmZmMiIHN0cm9rZT0iIzUyNzNhMSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzU2MyIgeD0iMCIgeT0iNS4yOCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+Tm9kZS5qczwvdGV4dD48L2c+PGcgY2xhc3M9Im5vZGUgZGVmYXVsdCB3b3JrZXIiIGRhdGEtaWQ9IlAiIGRhdGEtYXN0PSJuOlAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMwMiw0MzEuNSkiPjxyZWN0IHg9Ii05MCIgeT0iLTI0LjIiIHdpZHRoPSIxODAiIGhlaWdodD0iNDguNCIgZmlsbD0iI2U3ZWZmYyIgc3Ryb2tlPSIjNTI3M2ExIiBzdHJva2Utd2lkdGg9IjEiLz48dGV4dCBmaWxsPSIjMTYzNTYzIiB4PSIwIiB5PSI1LjI4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5QeXRob24gMy4xMTwvdGV4dD48L2c+PGcgY2xhc3M9Im5vZGUgZGVmYXVsdCB3b3JrZXIiIGRhdGEtaWQ9IksiIGRhdGEtYXN0PSJuOksiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDUwNiw0MzEuNSkiPjxyZWN0IHg9Ii05MCIgeT0iLTI0LjIiIHdpZHRoPSIxODAiIGhlaWdodD0iNDguNCIgZmlsbD0iI2U3ZWZmYyIgc3Ryb2tlPSIjNTI3M2ExIiBzdHJva2Utd2lkdGg9IjEiLz48dGV4dCBmaWxsPSIjMTYzNTYzIiB4PSIwIiB5PSI1LjI4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5LYWxpIExpbnV4PC90ZXh0PjwvZz48L2c+PC9zdmc+" data-size="604 464" alt="Путь от браузера к инструментам" style="width:min(100%,695px)"></figure><p>В Harness работают локальные адреса 3080 для интерфейса и 8091 для запросов к модели. Дополнительно можно включить прокси на 8138 внутри Harness и 8137 внутри Python. Каждый из этих адресов относится к loopback <strong>своего контейнера</strong>. Два файла <code>proxy.sock</code> лежат в разных томах. Стрелка показывает инициатора, ответ возвращается по тому же соединению.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Том</th>
+<th>Кто создаёт сокет или владеет данными</th>
+<th>Кто ещё видит том</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>node-home</code></td>
+<td>Harness, <code>/home/node</code> с историей, программами и журналами</td>
+<td>Остальные контейнеры проекта не получают этот том</td>
+</tr>
+<tr>
+<td><code>&lt;box&gt;-work</code></td>
+<td>Обработчик, <code>/work</code></td>
+<td>Harness в <code>tools/&lt;box&gt;</code>, запись с обеих сторон</td>
+</tr>
+<tr>
+<td><code>&lt;box&gt;-rpc</code></td>
+<td>Обработчик, <code>/links/tools/rpc.sock</code></td>
+<td>Harness, каталог <code>/links/tools/&lt;box&gt;</code> в режиме <code>ro</code></td>
+</tr>
+<tr>
+<td><code>node-web</code></td>
+<td>Harness, <code>/links/web/harness.sock</code></td>
+<td>Шлюз, <code>ro</code></td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>Шлюз, <code>/links/model/strata.sock</code></td>
+<td>Harness, <code>ro</code></td>
+</tr>
+<tr>
+<td><code>egress</code></td>
+<td>Шлюз, <code>/links/egress/proxy.sock</code></td>
+<td>Harness, <code>ro</code>, если режим отличается от <code>off</code></td>
+</tr>
+<tr>
+<td><code>pypi</code></td>
+<td>Шлюз, <code>/links/pypi/proxy.sock</code></td>
+<td>Только обработчики Python с <code>pypi: true</code>, <code>ro</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Здесь <code>&lt;box&gt;</code> — имя из <a href="../environments.json">environments.json</a>. Docker добавляет к именам томов префикс проекта. Шлюз не монтирует рабочие папки, хотя через него проходит трафик веб-интерфейса и модели.</p>
+<h2 id="4-один-вызов-от-начала-до-конца">4. Один вызов от начала до конца</h2>
+<p>Предположим, в рабочей папке Harness есть <code>demo.json</code>. Из Bash в <code>/home/node/workspace</code> выполним</p>
+<pre><code class="language-bash">envtool node jq demo.json -- -c .workers
+</code></pre>
+<figure><figcaption><span>03 · Вызов jq через envtool</span><button type="button" aria-label="Увеличить · Вызов jq через envtool">Увеличить ↗</button></figcaption><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGlkPSJoczIiIGNsYXNzPSJtZXJtYWlkIG1lcm1haWQtc2VxdWVuY2UiIHZpZXdCb3g9Ii01MCAtMTAgODc2IDYzOSIgd2lkdGg9IjEwMCUiIHJvbGU9ImltZyIgYXJpYS1yb2xlZGVzY3JpcHRpb249InNlcXVlbmNlIiBkYXRhLW1lcm1haWQtdmVyc2lvbj0iMTMuMC4wIiBzdHlsZT0ibWF4LXdpZHRoOjg3NnB4IiBmb250LWZhbWlseT0iQXJpYWwiIGZvbnQtc2l6ZT0iMTYiPjxnIGNsYXNzPSJwYXJ0aWNpcGFudHMiPjxnIGNsYXNzPSJwYXJ0aWNpcGFudCBwYXJ0aWNpcGFudC1wYXJ0aWNpcGFudCIgZGF0YS1pZD0iSCIgZGF0YS1hc3Q9InA6SCI+PGxpbmUgY2xhc3M9ImFjdG9yLWxpbmUiIGRhdGEtaWQ9IkgiIHgxPSI3NSIgeTE9IjY1IiB4Mj0iNzUiIHkyPSI1NTMiIHN0cm9rZT0iIzE2NzY2MiIgc3Ryb2tlLXdpZHRoPSIyIi8+PGcgY2xhc3M9ImFjdG9yLXRvcCIgZGF0YS1pZD0iSCI+PHJlY3QgY2xhc3M9ImFjdG9yIiBmaWxsPSIjZGNmNWVkIiBzdHJva2U9IiMxNjc2NjIiIHN0cm9rZS13aWR0aD0iMSIgeD0iMCIgeT0iMCIgd2lkdGg9IjE1MCIgaGVpZ2h0PSI2NSIgcng9IjMiIHJ5PSIzIi8+PHRleHQgY2xhc3M9ImFjdG9yIGFjdG9yLWJveCIgZGF0YS1pZD0iSCIgZmlsbD0iIzEyM2EzNSIgeD0iNzUiIHk9IjM3Ljc4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5IYXJuZXNzPC90ZXh0PjwvZz48ZyBjbGFzcz0iYWN0b3ItYm90dG9tIiBkYXRhLWlkPSJIIj48cmVjdCBjbGFzcz0iYWN0b3IiIGZpbGw9IiNkY2Y1ZWQiIHN0cm9rZT0iIzE2NzY2MiIgc3Ryb2tlLXdpZHRoPSIxIiB4PSIwIiB5PSI1NTMiIHdpZHRoPSIxNTAiIGhlaWdodD0iNjUiIHJ4PSIzIiByeT0iMyIvPjx0ZXh0IGNsYXNzPSJhY3RvciBhY3Rvci1ib3giIGRhdGEtaWQ9IkgiIGZpbGw9IiMxMjNhMzUiIHg9Ijc1IiB5PSI1OTAuNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPkhhcm5lc3M8L3RleHQ+PC9nPjwvZz48ZyBjbGFzcz0icGFydGljaXBhbnQgcGFydGljaXBhbnQtcGFydGljaXBhbnQiIGRhdGEtaWQ9IkUiIGRhdGEtYXN0PSJwOkUiPjxsaW5lIGNsYXNzPSJhY3Rvci1saW5lIiBkYXRhLWlkPSJFIiB4MT0iMjk1LjgiIHkxPSI2NSIgeDI9IjI5NS44IiB5Mj0iNTUzIiBzdHJva2U9IiMxNjc2NjIiIHN0cm9rZS13aWR0aD0iMiIvPjxnIGNsYXNzPSJhY3Rvci10b3AiIGRhdGEtaWQ9IkUiPjxyZWN0IGNsYXNzPSJhY3RvciIgZmlsbD0iI2RjZjVlZCIgc3Ryb2tlPSIjMTY3NjYyIiBzdHJva2Utd2lkdGg9IjEiIHg9IjIyMC44IiB5PSIwIiB3aWR0aD0iMTUwIiBoZWlnaHQ9IjY1IiByeD0iMyIgcnk9IjMiLz48dGV4dCBjbGFzcz0iYWN0b3IgYWN0b3ItYm94IiBkYXRhLWlkPSJFIiBmaWxsPSIjMTIzYTM1IiB4PSIyOTUuOCIgeT0iMzcuNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPmVudnRvb2w8L3RleHQ+PC9nPjxnIGNsYXNzPSJhY3Rvci1ib3R0b20iIGRhdGEtaWQ9IkUiPjxyZWN0IGNsYXNzPSJhY3RvciIgZmlsbD0iI2RjZjVlZCIgc3Ryb2tlPSIjMTY3NjYyIiBzdHJva2Utd2lkdGg9IjEiIHg9IjIyMC44IiB5PSI1NTMiIHdpZHRoPSIxNTAiIGhlaWdodD0iNjUiIHJ4PSIzIiByeT0iMyIvPjx0ZXh0IGNsYXNzPSJhY3RvciBhY3Rvci1ib3giIGRhdGEtaWQ9IkUiIGZpbGw9IiMxMjNhMzUiIHg9IjI5NS44IiB5PSI1OTAuNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPmVudnRvb2w8L3RleHQ+PC9nPjwvZz48ZyBjbGFzcz0icGFydGljaXBhbnQgcGFydGljaXBhbnQtcGFydGljaXBhbnQiIGRhdGEtaWQ9IlciIGRhdGEtYXN0PSJwOlciPjxsaW5lIGNsYXNzPSJhY3Rvci1saW5lIiBkYXRhLWlkPSJXIiB4MT0iNTAwLjA2IiB5MT0iNjUiIHgyPSI1MDAuMDYiIHkyPSI1NTMiIHN0cm9rZT0iIzE2NzY2MiIgc3Ryb2tlLXdpZHRoPSIyIi8+PGcgY2xhc3M9ImFjdG9yLXRvcCIgZGF0YS1pZD0iVyI+PHJlY3QgY2xhc3M9ImFjdG9yIiBmaWxsPSIjZGNmNWVkIiBzdHJva2U9IiMxNjc2NjIiIHN0cm9rZS13aWR0aD0iMSIgeD0iNDI1LjA2IiB5PSIwIiB3aWR0aD0iMTUwIiBoZWlnaHQ9IjY1IiByeD0iMyIgcnk9IjMiLz48dGV4dCBjbGFzcz0iYWN0b3IgYWN0b3ItYm94IiBkYXRhLWlkPSJXIiBmaWxsPSIjMTIzYTM1IiB4PSI1MDAuMDYiIHk9IjM3Ljc4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5ub2RlLXRvb2xzPC90ZXh0PjwvZz48ZyBjbGFzcz0iYWN0b3ItYm90dG9tIiBkYXRhLWlkPSJXIj48cmVjdCBjbGFzcz0iYWN0b3IiIGZpbGw9IiNkY2Y1ZWQiIHN0cm9rZT0iIzE2NzY2MiIgc3Ryb2tlLXdpZHRoPSIxIiB4PSI0MjUuMDYiIHk9IjU1MyIgd2lkdGg9IjE1MCIgaGVpZ2h0PSI2NSIgcng9IjMiIHJ5PSIzIi8+PHRleHQgY2xhc3M9ImFjdG9yIGFjdG9yLWJveCIgZGF0YS1pZD0iVyIgZmlsbD0iIzEyM2EzNSIgeD0iNTAwLjA2IiB5PSI1OTAuNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPm5vZGUtdG9vbHM8L3RleHQ+PC9nPjwvZz48ZyBjbGFzcz0icGFydGljaXBhbnQgcGFydGljaXBhbnQtcGFydGljaXBhbnQiIGRhdGEtaWQ9IlQiIGRhdGEtYXN0PSJwOlQiPjxsaW5lIGNsYXNzPSJhY3Rvci1saW5lIiBkYXRhLWlkPSJUIiB4MT0iNzAwLjA2IiB5MT0iNjUiIHgyPSI3MDAuMDYiIHkyPSI1NTMiIHN0cm9rZT0iIzE2NzY2MiIgc3Ryb2tlLXdpZHRoPSIyIi8+PGcgY2xhc3M9ImFjdG9yLXRvcCIgZGF0YS1pZD0iVCI+PHJlY3QgY2xhc3M9ImFjdG9yIiBmaWxsPSIjZGNmNWVkIiBzdHJva2U9IiMxNjc2NjIiIHN0cm9rZS13aWR0aD0iMSIgeD0iNjI1LjA2IiB5PSIwIiB3aWR0aD0iMTUwIiBoZWlnaHQ9IjY1IiByeD0iMyIgcnk9IjMiLz48dGV4dCBjbGFzcz0iYWN0b3IgYWN0b3ItYm94IiBkYXRhLWlkPSJUIiBmaWxsPSIjMTIzYTM1IiB4PSI3MDAuMDYiIHk9IjM3Ljc4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5qcTwvdGV4dD48L2c+PGcgY2xhc3M9ImFjdG9yLWJvdHRvbSIgZGF0YS1pZD0iVCI+PHJlY3QgY2xhc3M9ImFjdG9yIiBmaWxsPSIjZGNmNWVkIiBzdHJva2U9IiMxNjc2NjIiIHN0cm9rZS13aWR0aD0iMSIgeD0iNjI1LjA2IiB5PSI1NTMiIHdpZHRoPSIxNTAiIGhlaWdodD0iNjUiIHJ4PSIzIiByeT0iMyIvPjx0ZXh0IGNsYXNzPSJhY3RvciBhY3Rvci1ib3giIGRhdGEtaWQ9IlQiIGZpbGw9IiMxMjNhMzUiIHg9IjcwMC4wNiIgeT0iNTkwLjc4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5qcTwvdGV4dD48L2c+PC9nPjwvZz48ZyBjbGFzcz0ibWVzc2FnZXMiPjxnIGNsYXNzPSJtZXNzYWdlIiBkYXRhLWlkPSJtOkgmZ3Q7RSIgZGF0YS1hc3Q9Im06SCZndDtFIj48dGV4dCBjbGFzcz0ibWVzc2FnZVRleHQiIGRhdGEtaWQ9Im06SCZndDtFIiBmaWxsPSIjMTYzNDNiIiB4PSIxODMuOSIgeT0iMTAwLjgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPmRlbW8uanNvbjwvdGV4dD48bGluZSBjbGFzcz0ibWVzc2FnZUxpbmUwIiBmaWxsPSJub25lIiBzdHJva2U9IiMyODU4NWIiIHN0cm9rZS13aWR0aD0iMS41IiB4MT0iNzYiIHkxPSIxMTEuOCIgeDI9IjI5MS44IiB5Mj0iMTExLjgiLz48cG9seWdvbiBjbGFzcz0iYXJyb3doZWFkIiBwb2ludHM9IjI4My45LDEwNi44IDI5My45LDExMS44IDI4My45LDExNi44IiBmaWxsPSIjMjg1ODViIiBzdHJva2U9IiMyODU4NWIiIHN0cm9rZS13aWR0aD0iMSIvPjwvZz48ZyBjbGFzcz0ibWVzc2FnZSIgZGF0YS1pZD0ibTpFJmd0O1ciIGRhdGEtYXN0PSJtOkUmZ3Q7VyI+PHRleHQgY2xhc3M9Im1lc3NhZ2VUZXh0IiBkYXRhLWlkPSJtOkUmZ3Q7VyIgZmlsbD0iIzE2MzQzYiIgeD0iMzk2LjQzIiB5PSIxNDcuNiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+R0VUIC90b29sczwvdGV4dD48bGluZSBjbGFzcz0ibWVzc2FnZUxpbmUwIiBmaWxsPSJub25lIiBzdHJva2U9IiMyODU4NWIiIHN0cm9rZS13aWR0aD0iMS41IiB4MT0iMjk2LjgiIHkxPSIxNTguNiIgeDI9IjQ5Ni4wNiIgeTI9IjE1OC42Ii8+PHBvbHlnb24gY2xhc3M9ImFycm93aGVhZCIgcG9pbnRzPSI0ODguMTYsMTUzLjYgNDk4LjE2LDE1OC42IDQ4OC4xNiwxNjMuNiIgZmlsbD0iIzI4NTg1YiIgc3Ryb2tlPSIjMjg1ODViIiBzdHJva2Utd2lkdGg9IjEiLz48L2c+PGcgY2xhc3M9Im1lc3NhZ2UiIGRhdGEtaWQ9Im06VyZndDtFIiBkYXRhLWFzdD0ibTpXJmd0O0UiPjx0ZXh0IGNsYXNzPSJtZXNzYWdlVGV4dCIgZGF0YS1pZD0ibTpXJmd0O0UiIGZpbGw9IiMxNjM0M2IiIHg9IjM5OS40MyIgeT0iMTk0LjQiIHRleHQtYW5jaG9yPSJtaWRkbGUiPtCa0LDRgtCw0LvQvtCzPC90ZXh0PjxsaW5lIGNsYXNzPSJtZXNzYWdlTGluZTEiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI4NTg1YiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1kYXNoYXJyYXk9IjMsIDMiIHgxPSI0OTkuMDYiIHkxPSIyMDUuNCIgeDI9IjI5OS44IiB5Mj0iMjA1LjQiLz48cG9seWdvbiBjbGFzcz0iYXJyb3doZWFkIiBwb2ludHM9IjMwNy43LDIxMC40IDI5Ny43LDIwNS40IDMwNy43LDIwMC40IiBmaWxsPSIjMjg1ODViIiBzdHJva2U9IiMyODU4NWIiIHN0cm9rZS13aWR0aD0iMSIvPjwvZz48ZyBjbGFzcz0ibWVzc2FnZSIgZGF0YS1pZD0ibTpFJmd0O1cjMiIgZGF0YS1hc3Q9Im06RSZndDtXIzIiPjx0ZXh0IGNsYXNzPSJtZXNzYWdlVGV4dCIgZGF0YS1pZD0ibTpFJmd0O1cjMiIgZmlsbD0iIzE2MzQzYiIgeD0iMzk2LjQzIiB5PSIyNDEuMiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+UE9TVCAvcnVuL2pxPC90ZXh0PjxsaW5lIGNsYXNzPSJtZXNzYWdlTGluZTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI4NTg1YiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHgxPSIyOTYuOCIgeTE9IjI1Mi4yIiB4Mj0iNDk2LjA2IiB5Mj0iMjUyLjIiLz48cG9seWdvbiBjbGFzcz0iYXJyb3doZWFkIiBwb2ludHM9IjQ4OC4xNiwyNDcuMiA0OTguMTYsMjUyLjIgNDg4LjE2LDI1Ny4yIiBmaWxsPSIjMjg1ODViIiBzdHJva2U9IiMyODU4NWIiIHN0cm9rZS13aWR0aD0iMSIvPjwvZz48ZyBjbGFzcz0ibWVzc2FnZSIgZGF0YS1pZD0ibTpXJmd0O0UjMiIgZGF0YS1hc3Q9Im06VyZndDtFIzIiPjx0ZXh0IGNsYXNzPSJtZXNzYWdlVGV4dCIgZGF0YS1pZD0ibTpXJmd0O0UjMiIgZmlsbD0iIzE2MzQzYiIgeD0iMzk5LjQzIiB5PSIyODgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPnN0YXJ0IMK3IElEPC90ZXh0PjxsaW5lIGNsYXNzPSJtZXNzYWdlTGluZTEiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI4NTg1YiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1kYXNoYXJyYXk9IjMsIDMiIHgxPSI0OTkuMDYiIHkxPSIyOTkiIHgyPSIyOTkuOCIgeTI9IjI5OSIvPjxwb2x5Z29uIGNsYXNzPSJhcnJvd2hlYWQiIHBvaW50cz0iMzA3LjcsMzA0IDI5Ny43LDI5OSAzMDcuNywyOTQiIGZpbGw9IiMyODU4NWIiIHN0cm9rZT0iIzI4NTg1YiIgc3Ryb2tlLXdpZHRoPSIxIi8+PC9nPjxnIGNsYXNzPSJtZXNzYWdlIiBkYXRhLWlkPSJtOlcmZ3Q7VCIgZGF0YS1hc3Q9Im06VyZndDtUIj48dGV4dCBjbGFzcz0ibWVzc2FnZVRleHQiIGRhdGEtaWQ9Im06VyZndDtUIiBmaWxsPSIjMTYzNDNiIiB4PSI1OTguNTYiIHk9IjMzNC44IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5zcGF3bihhcmd2KTwvdGV4dD48bGluZSBjbGFzcz0ibWVzc2FnZUxpbmUwIiBmaWxsPSJub25lIiBzdHJva2U9IiMyODU4NWIiIHN0cm9rZS13aWR0aD0iMS41IiB4MT0iNTAxLjA2IiB5MT0iMzQ1LjgiIHgyPSI2OTYuMDYiIHkyPSIzNDUuOCIvPjxwb2x5Z29uIGNsYXNzPSJhcnJvd2hlYWQiIHBvaW50cz0iNjg4LjE2LDM0MC44IDY5OC4xNiwzNDUuOCA2ODguMTYsMzUwLjgiIGZpbGw9IiMyODU4NWIiIHN0cm9rZT0iIzI4NTg1YiIgc3Ryb2tlLXdpZHRoPSIxIi8+PC9nPjxnIGNsYXNzPSJtZXNzYWdlIiBkYXRhLWlkPSJtOlQmZ3Q7VyIgZGF0YS1hc3Q9Im06VCZndDtXIj48dGV4dCBjbGFzcz0ibWVzc2FnZVRleHQiIGRhdGEtaWQ9Im06VCZndDtXIiBmaWxsPSIjMTYzNDNiIiB4PSI2MDEuNTYiIHk9IjM4MS42IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5zdGRvdXQgLyBzdGRlcnI8L3RleHQ+PGxpbmUgY2xhc3M9Im1lc3NhZ2VMaW5lMSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjg1ODViIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWRhc2hhcnJheT0iMywgMyIgeDE9IjY5OS4wNiIgeTE9IjM5Mi42IiB4Mj0iNTA0LjA2IiB5Mj0iMzkyLjYiLz48cG9seWdvbiBjbGFzcz0iYXJyb3doZWFkIiBwb2ludHM9IjUxMS45NiwzOTcuNiA1MDEuOTYsMzkyLjYgNTExLjk2LDM4Ny42IiBmaWxsPSIjMjg1ODViIiBzdHJva2U9IiMyODU4NWIiIHN0cm9rZS13aWR0aD0iMSIvPjwvZz48ZyBjbGFzcz0ibWVzc2FnZSIgZGF0YS1pZD0ibTpXJmd0O0UjMyIgZGF0YS1hc3Q9Im06VyZndDtFIzMiPjx0ZXh0IGNsYXNzPSJtZXNzYWdlVGV4dCIgZGF0YS1pZD0ibTpXJmd0O0UjMyIgZmlsbD0iIzE2MzQzYiIgeD0iMzk5LjQzIiB5PSI0MjguNCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+TkRKU09OIMK3IEJhc2U2NDwvdGV4dD48bGluZSBjbGFzcz0ibWVzc2FnZUxpbmUxIiBmaWxsPSJub25lIiBzdHJva2U9IiMyODU4NWIiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtZGFzaGFycmF5PSIzLCAzIiB4MT0iNDk5LjA2IiB5MT0iNDM5LjQiIHgyPSIyOTkuOCIgeTI9IjQzOS40Ii8+PHBvbHlnb24gY2xhc3M9ImFycm93aGVhZCIgcG9pbnRzPSIzMDcuNyw0NDQuNCAyOTcuNyw0MzkuNCAzMDcuNyw0MzQuNCIgZmlsbD0iIzI4NTg1YiIgc3Ryb2tlPSIjMjg1ODViIiBzdHJva2Utd2lkdGg9IjEiLz48L2c+PGcgY2xhc3M9Im1lc3NhZ2UiIGRhdGEtaWQ9Im06VyZndDtFIzQiIGRhdGEtYXN0PSJtOlcmZ3Q7RSM0Ij48dGV4dCBjbGFzcz0ibWVzc2FnZVRleHQiIGRhdGEtaWQ9Im06VyZndDtFIzQiIGZpbGw9IiMxNjM0M2IiIHg9IjM5OS40MyIgeT0iNDc1LjIiIHRleHQtYW5jaG9yPSJtaWRkbGUiPmVuZCDCtyBleGl0Q29kZTwvdGV4dD48bGluZSBjbGFzcz0ibWVzc2FnZUxpbmUxIiBmaWxsPSJub25lIiBzdHJva2U9IiMyODU4NWIiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtZGFzaGFycmF5PSIzLCAzIiB4MT0iNDk5LjA2IiB5MT0iNDg2LjIiIHgyPSIyOTkuOCIgeTI9IjQ4Ni4yIi8+PHBvbHlnb24gY2xhc3M9ImFycm93aGVhZCIgcG9pbnRzPSIzMDcuNyw0OTEuMiAyOTcuNyw0ODYuMiAzMDcuNyw0ODEuMiIgZmlsbD0iIzI4NTg1YiIgc3Ryb2tlPSIjMjg1ODViIiBzdHJva2Utd2lkdGg9IjEiLz48L2c+PGcgY2xhc3M9Im1lc3NhZ2UiIGRhdGEtaWQ9Im06RSZndDtIIiBkYXRhLWFzdD0ibTpFJmd0O0giPjx0ZXh0IGNsYXNzPSJtZXNzYWdlVGV4dCIgZGF0YS1pZD0ibTpFJmd0O0giIGZpbGw9IiMxNjM0M2IiIHg9IjE4Ni45IiB5PSI1MjIiIHRleHQtYW5jaG9yPSJtaWRkbGUiPtCh0LLQvtC00LrQsCDQuCDQv9GD0YLQuCDQuiDQu9C+0LPQsNC8PC90ZXh0PjxsaW5lIGNsYXNzPSJtZXNzYWdlTGluZTEiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI4NTg1YiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1kYXNoYXJyYXk9IjMsIDMiIHgxPSIyOTQuOCIgeTE9IjUzMyIgeDI9Ijc5IiB5Mj0iNTMzIi8+PHBvbHlnb24gY2xhc3M9ImFycm93aGVhZCIgcG9pbnRzPSI4Ni45LDUzOCA3Ni45LDUzMyA4Ni45LDUyOCIgZmlsbD0iIzI4NTg1YiIgc3Ryb2tlPSIjMjg1ODViIiBzdHJva2Utd2lkdGg9IjEiLz48L2c+PC9nPjwvc3ZnPg==" data-size="876 639" alt="Вызов jq через envtool" style="width:min(100%,1007px)"></figure><ol>
+<li><strong>Поиск.</strong> <a href="../runtime/catalog.mjs">Каталог</a> строится из исполняемых файлов в PATH и метаданных пакетов. Сканирование не запускает каждую программу с <code>--help</code>. При старте Harness получает <code>GET /tools</code>. Команды <code>search</code> и <code>info</code> используют <code>/tools?q=...</code> и <code>/tools/ИМЯ</code>. У Python изменение каталога <code>.venv/bin</code> вызывает обновление при следующем запросе.</li>
+<li><strong>Выбор файла.</strong> <a href="../runtime/envtool.mjs">envtool</a> разделяет имя команды, входной файл и аргументы после <code>--</code>. Клиент через <code>realpath</code> определяет фактический путь и проверяет, что он находится внутри рабочей папки, открывает файл с <code>O_NOFOLLOW</code> для последнего компонента и проверяет тип и размер открытого файла. Это проверка конкретной функции отправки. Она не ограничивает все операции Bash.</li>
+<li><strong>Передача.</strong> Клиент отправляет <code>POST /run/jq</code> через <code>node-rpc</code>. В теле идут байты файла. Заголовки <code>Content-Length</code>, <code>x-envtool-file</code>, <code>x-envtool-argv</code> и необязательный <code>x-envtool-timeout</code> задают размер, наличие файла, массив аргументов JSON в Base64URL и таймаут. Кодирование не скрывает содержимое.</li>
+<li><strong>Запуск.</strong> <a href="../runtime/worker.mjs">Обработчик</a> проверяет каталог, аргументы, размер и занятость. Он создаёт <code>/work/.tmp/job-…/input</code>, подставляет путь вместо отдельного аргумента <code>{file}</code> или добавляет в конец. Процесс стартует с <code>cwd=/work</code>, <code>shell: false</code>, закрытым стандартным вводом и ограниченным набором переменных среды. <code>TMPDIR</code> указывает на каталог задания.</li>
+<li><strong>Ответ.</strong> Сначала приходит запись <code>start</code> с ID, затем строки NDJSON с каналом и блоками Base64, в конце <code>end</code> с кодом и длительностью. <a href="../runtime/joblog.mjs">Клиент журнала</a> сохраняет исходные байты отдельных потоков. Медленная запись на диск замедляет чтение. В чат возвращается короткая сводка.</li>
+<li><strong>Завершение.</strong> Обработчик пытается убрать каталог задания в <code>finally</code>. Аварийное завершение может оставить следы в постоянном томе. Код 124 с признаком <code>timeout</code> означает остановку по таймеру. При обрыве потока после создания журнала возможны код 126 и <code>incomplete: true</code>. HTTP 413 означает превышение размера, 429 — занятые слоты.</li>
+</ol>
+<p><strong>Права команды.</strong> Аргументы передаются массивом, поэтому обработчик не интерпретирует их как командную строку. Но вызов интерпретатора, например <code>sh</code> или <code>python</code>, позволяет выполнять код с правами обработчика. Каталог описывает доступные имена программ. Песочницы на каждую команду здесь нет. Другой процесс того же пользователя может обращаться к общим файлам этого окружения.</p>
+<h2 id="5-какие-настройки-ограничивают-процесс">5. Какие настройки ограничивают процесс</h2>
+<p>Менеджер соединяет <a href="../compose.yaml">compose.yaml</a>, <a href="../worker.yaml">worker.yaml</a> и описание, построенное <a href="../environments.mjs">environments.mjs</a>. Он добавляет тома и сокеты, читает <a href="../limits.json">limits.json</a> и передаёт значения через <code>BOX_LIMITS</code>. Параметры Windows добавляются отдельно. Обычная команда <code>docker compose config</code> с одним базовым файлом показывает лишь часть проекта.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Параметр</th>
+<th>Эффект и границы</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>network_mode: none</code></td>
+<td><a href="https://docs.docker.com/engine/network/drivers/none/">Только loopback</a> у Harness и обработчиков. Файловые сокеты и локальные ретрансляторы продолжают работать. У шлюза обычная сеть Docker</td>
+</tr>
+<tr>
+<td><code>user: 1000:1000</code>, <code>cap_drop: ALL</code></td>
+<td>Службы стартуют без root и без дополнительных полномочий ядра. Это не отменяет права владельца файлов</td>
+</tr>
+<tr>
+<td><code>no-new-privileges:true</code></td>
+<td><a href="https://docs.kernel.org/userspace-api/no_new_privs.html">Ядро</a> запрещает повышение привилегий при запуске исполняемого файла, например через setuid. Уже предоставленные права сохраняются</td>
+</tr>
+<tr>
+<td><code>read_only: true</code></td>
+<td>Корневой слой доступен только на чтение. Отдельно смонтированные тома, <code>tmpfs</code> и пути <code>rw</code> имеют собственные режимы</td>
+</tr>
+<tr>
+<td><code>/tmp</code></td>
+<td>Временная файловая система 160 МиБ с <code>nosuid,nodev</code>. Для нативных модулей Harness задан <code>exec</code>, для шлюза и обработчиков — <code>noexec</code>. Интерпретатор может читать скрипты. У команд обработчика <code>TMPDIR</code> находится в <code>/work</code> на диске</td>
+</tr>
+<tr>
+<td><code>init: true</code></td>
+<td>Вспомогательный процесс обрабатывает сигналы и завершившиеся дочерние процессы. Каждое задание всё равно разделяет контейнер с остальными</td>
+</tr>
+</tbody>
+</table></div>
+<p>Режим Harness <code>workspace-write</code> задаёт дополнительные ограничения инструментов в рамках сеанса. Выбирайте корнем <code>/home/node/workspace</code>, чтобы туда входили <code>tools/</code> и <code>.envtool/</code>. Правила системного промпта описывают желаемое поведение. Права на уровне Linux действуют даже при изменении промпта.</p>
+<h3 id="лимиты-и-отказоустойчивость">Лимиты и отказоустойчивость</h3>
+<p>Значения ниже относятся к поставляемой конфигурации. Числа для своей установки посмотрите через <code>node manager.mjs limits</code>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Настройки</th>
+<th>Значения и назначение</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>harnessMiB</code>, <code>workerMiB</code>, <code>gatewayMiB</code></td>
+<td>3072 МиБ у Harness, 3072 у каждого обработчика, 768 у шлюза. Это индивидуальные потолки. Стек и модель не получают общей гарантированной резервации</td>
+</tr>
+<tr>
+<td><code>cpuCores</code>, <code>pids</code></td>
+<td>На контейнер приходится до 2 CPU и 192 задач, включая потоки. Достижение лимита может прервать сборку</td>
+</tr>
+<tr>
+<td><code>parallelJobs</code>, <code>toolSeconds</code></td>
+<td>Одно задание на обработчик, 7200 с на выполнение после загрузки файла. Другие окружения могут работать параллельно</td>
+</tr>
+<tr>
+<td><code>bashSeconds</code>, <code>bashMaxSeconds</code></td>
+<td>7260 и 86400 с для Bash в Harness. <code>envtool --timeout 0</code> отключает только таймер обработчика. При таймауте или потере клиента он пытается остановить группу процессов</td>
+</tr>
+<tr>
+<td><code>uploadMiB</code>, <code>uploadSeconds</code>, <code>argCount</code>, <code>argKiB</code></td>
+<td>Один временный файл до 64 МиБ, 300 с на приём HTTP-запроса, до 128 аргументов и 6 КиБ на JSON аргументов</td>
+</tr>
+<tr>
+<td><code>workerConnections</code>, <code>gatewayConnections</code>, <code>relayConnections</code></td>
+<td>12 соединений на обработчик, по 12 на сервис модели и PyPI, 80 на каждый ретранслятор и прокси Harness. <code>upstreamSeconds</code> задаёт 600 с простоя</td>
+</tr>
+<tr>
+<td><code>previewKiB</code>, <code>historyRows</code></td>
+<td>Первые 8 КиБ каждого потока и 30 записей в выдаче истории. Значение <code>previewKiB: 0</code> скрывает фрагмент, полный вывод продолжает записываться</td>
+</tr>
+</tbody>
+</table></div>
+<p>Ротация Docker <code>dockerLogMiB × dockerLogFiles</code> (4 МиБ × 2) касается служебного журнала контейнера. У <code>.envtool</code>, проектов, кэшей и виртуальных окружений нет заданной проектом дисковой квоты. Остановка служб сохраняет тома. Следите за свободным местом. Журнал доступен агенту на запись и не годится как независимое доказательство действий. <a href="https://docs.docker.com/engine/containers/resource_constraints/">Ограничения ресурсов Docker</a> действуют внутри общего бюджета WSL. Пункт <strong>C</strong> и <code>apply-wsl</code> затрагивают другие проекты WSL.</p>
+<h2 id="6-где-могут-остаться-данные">6. Где могут остаться данные</h2>
+<ul>
+<li><strong>Импорт через 5.</strong> Менеджер однократно передаёт файл или каталог в том Harness. Скрытые <code>.env</code> и <code>.git</code> могут попасть внутрь. Автоматической синхронизации с Windows нет.</li>
+<li><strong>Подключение через P.</strong> В <code>workspace.local.json</code> по <a href="../workspace.example.json">примеру</a> указывают существующий абсолютный путь и имя для <code>host/</code>. По умолчанию действует <code>ro</code>. Это защищает оригинал от записи через подключение, но содержимое остаётся доступным для чтения и передачи. Для результатов выделите отдельный пустой каталог <code>rw</code>. <a href="../workspace.mjs">Реализация</a> и <a href="https://docs.docker.com/engine/storage/bind-mounts/">документация Docker</a>.</li>
+<li><strong>Постоянный обмен.</strong> Файл <code>tools/python/app.py</code> виден как <code>/work/app.py</code> в Python. Любое изменение сразу видно обеим сторонам. Лимит временной отправки здесь не применяется. Папки <code>.home</code>, <code>.venv</code> и установленные программы могут влиять на следующие запуски.</li>
+<li><strong>Жизненный цикл.</strong> <a href="https://docs.docker.com/engine/storage/volumes/">Именованные тома</a> переживают пересоздание контейнера. Отключение окружения сохраняет его тома. Повторное подключение с тем же именем может вернуть старые файлы. Смена проекта оставляет прежний проект запущенным. Две папки с исходниками при одинаковом имени проекта могут обратиться к одним ресурсам Docker. Передавайте разные значения <code>BOX_PROJECT</code> и проверяйте выбранное имя.</li>
+<li><strong>Повторное использование.</strong> Считайте конфиденциальными историю чата, вывод команд, кэши, временные файлы и артефакты сборки. Проверяйте происхождение программ, на которые указывают ссылки и PATH. Внешний образ и его сборочные инструкции должны быть доверенными. Ограничения запущенного контейнера не управляют действиями сборщика <a href="../Dockerfile">Dockerfile</a>.</li>
+</ul>
+<h2 id="7-шлюз-и-три-разных-вида-доступа">7. Шлюз и три разных вида доступа</h2>
+<h3 id="вход-пользователя">Вход пользователя</h3>
+<p>Docker публикует порт шлюза 3082 на автоматически выбранном порту <code>127.0.0.1</code> Windows. Внутри Docker шлюз слушает <code>0.0.0.0:3082</code>. Участники той же сети Docker потенциально могут обратиться к этому порту. Сохраните проверку токена, не подключайте посторонние службы к сети и учитывайте <a href="https://docs.docker.com/engine/network/port-publishing/">оговорку Docker для версий до 28.0.0</a> о доступности loopback-публикаций из локального сегмента.</p>
+<p><a href="../runtime/agent.mjs">Агент</a> сохраняет токен в <code>/tmp/harness-token</code> с режимом 0600. Менеджер открывает URL с токеном и проверяет установку cookie. Ссылка, история браузера и содержимое сеанса чувствительны. Права 0600 не разделяют процессы одного UID. Вкладка Browser загружает страницы на стороне браузера пользователя, вне прокси команд Harness.</p>
+<h3 id="запросы-к-модели">Запросы к модели</h3>
+<p><a href="../manager.mjs">Менеджер</a> читает <code>STRATA_API_KEY</code> или файл <code>STRATA_KEY_FILE</code> и передаёт значение через stdin в файл <code>/tmp/strata.key</code> на tmpfs шлюза. Права файла — 0600. После остановки шлюза менеджер должен передать ключ заново. В Harness локальный адаптер использует служебное значение <code>local-gateway</code>.</p>
+<p><a href="../runtime/gateway.mjs">Шлюз</a> заново формирует заголовки и отправляет только <code>GET /v1/models</code> и <code>POST /v1/chat/completions</code> на фиксированный <code>host.docker.internal:8091</code> по HTTP. Произвольный адрес назначения не принимается. Процесс с доступом к каналу может расходовать ресурсы модели и отправлять ей текст. Сервер модели и его собственные журналы находятся вне этой изоляции. Режим <code>off</code> не закрывает канал модели.</p>
+<h3 id="загрузки-и-пакеты">Загрузки и пакеты</h3>
+<figure><figcaption><span>04 · Проверка назначения на шлюзе</span><button type="button" aria-label="Увеличить · Проверка назначения на шлюзе">Увеличить ↗</button></figcaption><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGlkPSJoczMiIGNsYXNzPSJtZXJtYWlkIG1lcm1haWQtZmxvd2NoYXJ0IiB2aWV3Qm94PSIwIDAgNDA4IDgwOCIgd2lkdGg9IjEwMCUiIHJvbGU9ImltZyIgYXJpYS1yb2xlZGVzY3JpcHRpb249ImZsb3djaGFydCIgZGF0YS1tZXJtYWlkLXZlcnNpb249IjEzLjAuMCIgc3R5bGU9Im1heC13aWR0aDo0MDhweCIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjE2Ij48ZyBjbGFzcz0iZWRnZVBhdGhzIiBmaWxsPSJub25lIiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0hfRV8wIiBkYXRhLWFzdD0iZTpIJmd0O0UiPjxwYXRoIGQ9Ik0xMDYsNTYuNEwxMDYsMTA1LjgiIGZpbGw9Im5vbmUiLz48cGF0aCBjbGFzcz0ibWFya2VyIiBkPSJNMTA2LDExMi44TDEwMiwxMDQuOEwxMTAsMTA0LjhaIiBmaWxsPSIjNDA2ZDc2IiBzdHJva2U9Im5vbmUiLz48L2c+PGcgY2xhc3M9ImVkZ2UgZmxvd2NoYXJ0LWxpbmsgZWRnZS10aGlja25lc3Mtbm9ybWFsIGVkZ2UtcGF0dGVybi1zb2xpZCIgZGF0YS1pZD0iTF9QX1lfMCIgZGF0YS1hc3Q9ImU6UCZndDtZIj48cGF0aCBkPSJNMzEwLDU2LjRMMzEwLDEwNS44IiBmaWxsPSJub25lIi8+PHBhdGggY2xhc3M9Im1hcmtlciIgZD0iTTMxMCwxMTIuOEwzMDYsMTA0LjhMMzE0LDEwNC44WiIgZmlsbD0iIzQwNmQ3NiIgc3Ryb2tlPSJub25lIi8+PC9nPjxnIGNsYXNzPSJlZGdlIGZsb3djaGFydC1saW5rIGVkZ2UtdGhpY2tuZXNzLW5vcm1hbCBlZGdlLXBhdHRlcm4tc29saWQiIGRhdGEtaWQ9IkxfRV9HXzAiIGRhdGEtYXN0PSJlOkUmZ3Q7RyI+PHBhdGggZD0iTTEwNiwxNjEuMkwxMDYsMTc0LjJBNSw1IDAgMCwwIDExMSwxNzkuMkwxODYuOTYsMTc5LjJBNSw1IDAgMCwxIDE5MS45NiwxODQuMkwxOTEuOTYsMjA2LjI0IiBmaWxsPSJub25lIi8+PHBhdGggY2xhc3M9Im1hcmtlciIgZD0iTTE5MS45NiwyMTMuMjRMMTg3Ljk2LDIwNS4yNEwxOTUuOTYsMjA1LjI0WiIgZmlsbD0iIzQwNmQ3NiIgc3Ryb2tlPSJub25lIi8+PC9nPjxnIGNsYXNzPSJlZGdlIGZsb3djaGFydC1saW5rIGVkZ2UtdGhpY2tuZXNzLW5vcm1hbCBlZGdlLXBhdHRlcm4tc29saWQiIGRhdGEtaWQ9IkxfWV9HXzAiIGRhdGEtYXN0PSJlOlkmZ3Q7RyI+PHBhdGggZD0iTTMxMCwxNjEuMkwzMTAsMTc0LjJBNSw1IDAgMCwxIDMwNSwxNzkuMkwyMjkuMDQsMTc5LjJBNSw1IDAgMCwwIDIyNC4wNCwxODQuMkwyMjQuMDQsMjA2LjI0IiBmaWxsPSJub25lIi8+PHBhdGggY2xhc3M9Im1hcmtlciIgZD0iTTIyNC4wNCwyMTMuMjRMMjIwLjA0LDIwNS4yNEwyMjguMDQsMjA1LjI0WiIgZmlsbD0iIzQwNmQ3NiIgc3Ryb2tlPSJub25lIi8+PC9nPjxnIGNsYXNzPSJlZGdlIGZsb3djaGFydC1saW5rIGVkZ2UtdGhpY2tuZXNzLW5vcm1hbCBlZGdlLXBhdHRlcm4tc29saWQiIGRhdGEtaWQ9IkxfR19EXzAiIGRhdGEtYXN0PSJlOkcmZ3Q7RCI+PHBhdGggZD0iTTE5MS45NiwzNjcuOTZMMTkxLjk2LDM5N0E1LDUgMCAwLDEgMTg2Ljk2LDQwMkwxMzAuNzgsNDAyQTUsNSAwIDAsMCAxMjUuNzgsNDA3TDEyNS43OCw0NTcuOSIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik0xMjUuNzgsNDY0LjlMMTIxLjc4LDQ1Ni45TDEyOS43OCw0NTYuOVoiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjwvZz48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0dfWF8wIiBkYXRhLWFzdD0iZTpHJmd0O1giPjxwYXRoIGQ9Ik0yMjQuMDQsMzY3Ljk2TDIyNC4wNCwzOTdBNSw1IDAgMCwwIDIyOS4wNCw0MDJMMzA1LDQwMkE1LDUgMCAwLDEgMzEwLDQwN0wzMTAsNzI1LjYiIGZpbGw9Im5vbmUiLz48cGF0aCBjbGFzcz0ibWFya2VyIiBkPSJNMzEwLDczMi42TDMwNiw3MjQuNkwzMTQsNzI0LjZaIiBmaWxsPSIjNDA2ZDc2IiBzdHJva2U9Im5vbmUiLz48L2c+PGcgY2xhc3M9ImVkZ2UgZmxvd2NoYXJ0LWxpbmsgZWRnZS10aGlja25lc3Mtbm9ybWFsIGVkZ2UtcGF0dGVybi1zb2xpZCIgZGF0YS1pZD0iTF9EX1hfMCIgZGF0YS1hc3Q9ImU6RCZndDtYIj48cGF0aCBkPSJNMTQxLjgyLDYzNS42NkwxNDEuODIsNjY0LjdBNSw1IDAgMCwwIDE0Ni44Miw2NjkuN0wyNzUuMjYsNjY5LjdBNSw1IDAgMCwxIDI4MC4yNiw2NzQuN0wyODAuMjYsNzI1LjYiIGZpbGw9Im5vbmUiLz48cGF0aCBjbGFzcz0ibWFya2VyIiBkPSJNMjgwLjI2LDczMi42TDI3Ni4yNiw3MjQuNkwyODQuMjYsNzI0LjZaIiBmaWxsPSIjNDA2ZDc2IiBzdHJva2U9Im5vbmUiLz48L2c+PGcgY2xhc3M9ImVkZ2UgZmxvd2NoYXJ0LWxpbmsgZWRnZS10aGlja25lc3Mtbm9ybWFsIGVkZ2UtcGF0dGVybi1zb2xpZCIgZGF0YS1pZD0iTF9EX0NfMCIgZGF0YS1hc3Q9ImU6RCZndDtDIj48cGF0aCBkPSJNOTgsNjIzLjkyTDk4LDcyNS42IiBmaWxsPSJub25lIi8+PHBhdGggY2xhc3M9Im1hcmtlciIgZD0iTTk4LDczMi42TDk0LDcyNC42TDEwMiw3MjQuNloiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjwvZz48L2c+PGcgY2xhc3M9ImVkZ2VMYWJlbHMiPjxnIGNsYXNzPSJlZGdlTGFiZWwiIGRhdGEtaWQ9IkxfSF9FXzAiPjxyZWN0IHg9IjQyLjQzIiB5PSI2Ny45IiB3aWR0aD0iMTI3LjE0IiBoZWlnaHQ9IjI2LjQiIHJ4PSI2IiBmaWxsPSIjZjRmNGY0IiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM0M2IiIHg9IjEwNiIgeT0iODYuMzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPnB1YmxpYyAvIGFsbG93bGlzdDwvdGV4dD48L2c+PGcgY2xhc3M9ImVkZ2VMYWJlbCIgZGF0YS1pZD0iTF9QX1lfMCI+PHJlY3QgeD0iMjY0LjQyIiB5PSI2Ny45IiB3aWR0aD0iOTEuMTUiIGhlaWdodD0iMjYuNCIgcng9IjYiIGZpbGw9IiNmNGY0ZjQiIHN0cm9rZT0iIzQwNmQ3NiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzQzYiIgeD0iMzEwIiB5PSI4Ni4zOCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+cHlwaSA9IHRydWU8L3RleHQ+PC9nPjxnIGNsYXNzPSJlZGdlTGFiZWwiIGRhdGEtaWQ9IkxfR19EXzAiPjxyZWN0IHg9IjEwOS45NiIgeT0iNDIwIiB3aWR0aD0iMzEuNjUiIGhlaWdodD0iMjYuNCIgcng9IjYiIGZpbGw9IiNmNGY0ZjQiIHN0cm9rZT0iIzQwNmQ3NiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzQzYiIgeD0iMTI1Ljc4IiB5PSI0MzguNDgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPtCU0LA8L3RleHQ+PC9nPjxnIGNsYXNzPSJlZGdlTGFiZWwiIGRhdGEtaWQ9IkxfR19YXzAiPjxyZWN0IHg9IjI5MC4yNiIgeT0iNTQ1LjEiIHdpZHRoPSIzOS40NyIgaGVpZ2h0PSIyNi40IiByeD0iNiIgZmlsbD0iI2Y0ZjRmNCIgc3Ryb2tlPSIjNDA2ZDc2IiBzdHJva2Utd2lkdGg9IjEiLz48dGV4dCBmaWxsPSIjMTYzNDNiIiB4PSIzMTAiIHk9IjU2My41OCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+0J3QtdGCPC90ZXh0PjwvZz48ZyBjbGFzcz0iZWRnZUxhYmVsIiBkYXRhLWlkPSJMX0RfWF8wIj48cmVjdCB4PSIyNjAuNTMiIHk9IjY4Ny43IiB3aWR0aD0iMzkuNDciIGhlaWdodD0iMjYuNCIgcng9IjYiIGZpbGw9IiNmNGY0ZjQiIHN0cm9rZT0iIzQwNmQ3NiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzQzYiIgeD0iMjgwLjI2IiB5PSI3MDYuMTgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPtCd0LXRgjwvdGV4dD48L2c+PGcgY2xhc3M9ImVkZ2VMYWJlbCIgZGF0YS1pZD0iTF9EX0NfMCI+PHJlY3QgeD0iODIuMTgiIHk9IjY4Ny43IiB3aWR0aD0iMzEuNjUiIGhlaWdodD0iMjYuNCIgcng9IjYiIGZpbGw9IiNmNGY0ZjQiIHN0cm9rZT0iIzQwNmQ3NiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzQzYiIgeD0iOTgiIHk9IjcwNi4xOCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+0JTQsDwvdGV4dD48L2c+PC9nPjxnIGNsYXNzPSJub2RlcyIgZmlsbD0iIzE2MzQzYiI+PGcgY2xhc3M9Im5vZGUgZGVmYXVsdCBjb3JlIiBkYXRhLWlkPSJIIiBkYXRhLWFzdD0ibjpIIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMDYsMzIuMikiPjxyZWN0IHg9Ii05MCIgeT0iLTI0LjIiIHdpZHRoPSIxODAiIGhlaWdodD0iNDguNCIgZmlsbD0iI2QzZjBlOSIgc3Ryb2tlPSIjMTY3NjYyIiBzdHJva2Utd2lkdGg9IjJweCIvPjx0ZXh0IGZpbGw9IiMwYTQ1M2UiIHg9IjAiIHk9IjUuMjgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPkhhcm5lc3MgwrcgODEzODwvdGV4dD48L2c+PGcgY2xhc3M9Im5vZGUgZGVmYXVsdCB3b3JrZXIiIGRhdGEtaWQ9IkUiIGRhdGEtYXN0PSJuOkUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEwNiwxMzcpIj48cmVjdCB4PSItOTAiIHk9Ii0yNC4yIiB3aWR0aD0iMTgwIiBoZWlnaHQ9IjQ4LjQiIGZpbGw9IiNlN2VmZmMiIHN0cm9rZT0iIzUyNzNhMSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzU2MyIgeD0iMCIgeT0iNS4yOCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+ZWdyZXNzPC90ZXh0PjwvZz48ZyBjbGFzcz0ibm9kZSBkZWZhdWx0IGNvcmUiIGRhdGEtaWQ9IlAiIGRhdGEtYXN0PSJuOlAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMxMCwzMi4yKSI+PHJlY3QgeD0iLTkwIiB5PSItMjQuMiIgd2lkdGg9IjE4MCIgaGVpZ2h0PSI0OC40IiBmaWxsPSIjZDNmMGU5IiBzdHJva2U9IiMxNjc2NjIiIHN0cm9rZS13aWR0aD0iMnB4Ii8+PHRleHQgZmlsbD0iIzBhNDUzZSIgeD0iMCIgeT0iNS4yOCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+UHl0aG9uIMK3IDgxMzc8L3RleHQ+PC9nPjxnIGNsYXNzPSJub2RlIGRlZmF1bHQgd29ya2VyIiBkYXRhLWlkPSJZIiBkYXRhLWFzdD0ibjpZIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgzMTAsMTM3KSI+PHJlY3QgeD0iLTkwIiB5PSItMjQuMiIgd2lkdGg9IjE4MCIgaGVpZ2h0PSI0OC40IiBmaWxsPSIjZTdlZmZjIiBzdHJva2U9IiM1MjczYTEiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM1NjMiIHg9IjAiIHk9IjUuMjgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPnB5cGk8L3RleHQ+PC9nPjxnIGNsYXNzPSJub2RlIGRlZmF1bHQgY29yZSIgZGF0YS1pZD0iRyIgZGF0YS1hc3Q9Im46RyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjA4LDI5MC42KSI+PHBvbHlnb24gcG9pbnRzPSIwLC05My40IDkzLjQsMCAwLDkzLjQgLTkzLjQsMCIgZmlsbD0iI2QzZjBlOSIgc3Ryb2tlPSIjMTY3NjYyIiBzdHJva2Utd2lkdGg9IjJweCIvPjx0ZXh0IGZpbGw9IiMwYTQ1M2UiIHRleHQtYW5jaG9yPSJtaWRkbGUiIHhtbDpzcGFjZT0icHJlc2VydmUiPjx0c3BhbiB4PSIwIiB5PSItMy45MiI+0KDQsNC30YDQtdGI0LXQvdGLINC40LzRjyDQuDwvdHNwYW4+PHRzcGFuIHg9IjAiIHk9IjE0LjQ4Ij7Qv9C+0YDRgiA0NDM/PC90c3Bhbj48L3RleHQ+PC9nPjxnIGNsYXNzPSJub2RlIGRlZmF1bHQgY29yZSIgZGF0YS1pZD0iRCIgZGF0YS1hc3Q9Im46RCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTI1Ljc4LDU1OC4zKSI+PHBvbHlnb24gcG9pbnRzPSIwLC05My40IDkzLjQsMCAwLDkzLjQgLTkzLjQsMCIgZmlsbD0iI2QzZjBlOSIgc3Ryb2tlPSIjMTY3NjYyIiBzdHJva2Utd2lkdGg9IjJweCIvPjx0ZXh0IGZpbGw9IiMwYTQ1M2UiIHRleHQtYW5jaG9yPSJtaWRkbGUiIHhtbDpzcGFjZT0icHJlc2VydmUiPjx0c3BhbiB4PSIwIiB5PSItMy45MiI+0JLRgdC1IElQdjQg0LjQtyBETlM8L3RzcGFuPjx0c3BhbiB4PSIwIiB5PSIxNC40OCI+0LTQvtC/0YPRgdGC0LjQvNGLPzwvdHNwYW4+PC90ZXh0PjwvZz48ZyBjbGFzcz0ibm9kZSBkZWZhdWx0IGVkZ2UiIGRhdGEtaWQ9IlgiIGRhdGEtYXN0PSJuOlgiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMwMiw3NTYuOCkiPjxyZWN0IHg9Ii05MCIgeT0iLTI0LjIiIHdpZHRoPSIxODAiIGhlaWdodD0iNDguNCIgZmlsbD0iI2ZmZjBkNiIgc3Ryb2tlPSIjYjM3MDFmIiBzdHJva2Utd2lkdGg9IjEiLz48dGV4dCBmaWxsPSIjNjY0MTBjIiB4PSIwIiB5PSI1LjI4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj40MDM8L3RleHQ+PC9nPjxnIGNsYXNzPSJub2RlIGRlZmF1bHQgd29ya2VyIiBkYXRhLWlkPSJDIiBkYXRhLWFzdD0ibjpDIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg5OCw3NjYpIj48cmVjdCB4PSItOTAiIHk9Ii0zMy40IiB3aWR0aD0iMTgwIiBoZWlnaHQ9IjY2LjgiIGZpbGw9IiNlN2VmZmMiIHN0cm9rZT0iIzUyNzNhMSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzU2MyIgdGV4dC1hbmNob3I9Im1pZGRsZSIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+PHRzcGFuIHg9IjAiIHk9Ii0zLjkyIj7QotGD0L3QvdC10LvRjCDQujwvdHNwYW4+PHRzcGFuIHg9IjAiIHk9IjE0LjQ4Ij7Qv9GA0L7QstC10YDQtdC90L3QvtC80YMgSVA8L3RzcGFuPjwvdGV4dD48L2c+PC9nPjwvc3ZnPg==" data-size="408 808" alt="Проверка назначения на шлюзе" style="width:min(100%,469px)"></figure><p><a href="../runtime/network.mjs">Сетевая политика</a> и <a href="../runtime/egress.mjs">прокси</a> обрабатывают HTTP CONNECT. Принимается доменное имя с портом 443. В режиме <code>allowlist</code> требуется точное совпадение имени. Шлюз получает IPv4-адреса через DNS, отклоняет весь ответ при наличии запрещённого адреса и устанавливает соединение с уже проверенным IP. Это исключает повторное разрешение имени при соединении. Фильтр блокирует в том числе loopback, частные и служебные диапазоны, а также IPv4 интерфейсов Windows на момент формирования конфигурации. После смены сети заново примените настройки.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Выбор</th>
+<th>Доступ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../network.json">network.json</a> → <code>public</code></td>
+<td>По умолчанию доступны публичные домены. Массив <code>domains</code> в этом режиме не ограничивает выбор</td>
+</tr>
+<tr>
+<td><code>allowlist</code></td>
+<td>Точные домены из непустого списка в нижнем регистре. Учитывайте отдельные адреса зеркал и перенаправлений</td>
+</tr>
+<tr>
+<td><code>off</code></td>
+<td>У Harness отсутствует том <code>egress</code> и ретранслятор 8138</td>
+</tr>
+<tr>
+<td><a href="../environments.json">environments.json</a> → <code>python.pypi</code></td>
+<td>Независимый канал Python. При <code>true</code> доступны <code>pypi.org</code> и <code>files.pythonhosted.org</code>. При <code>false</code> сокет отключён для этого обработчика, задан <code>PIP_NO_INDEX=1</code>, остаются локальные пакеты в <code>/opt/wheels</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Что именно проверяется.</strong> Шлюз видит запрошенное назначение CONNECT. Он не расшифровывает поток, не проверяет URL, содержимое, направление передачи, имя внутри TLS или происхождение пакетов. За проверку сертификата отвечает клиент. Адрес может обслуживать несколько сайтов. Даже разрешённое соединение способно передавать данные наружу. Шлюз не гарантирует защиту от утечек. При отклонении назначения он возвращает HTTP 403, при ошибке DNS или подключения до открытия туннеля — 502.</p>
+<h3 id="как-изменения-влияют-на-доступ">Как изменения влияют на доступ</h3>
+<p>Например, при <code>allowlist</code> с единственным доменом <code>registry.npmjs.org</code> загрузка с GitHub через этот прокси будет отклонена. Если Python по-прежнему имеет <code>pypi: true</code>, его независимый канал сохранится. Если агент может читать каталог Windows в режиме <code>ro</code>, ему всё ещё доступны данные для включения в запрос к модели. Проверяйте каждую из этих возможностей отдельно.</p>
+<h2 id="8-практикум-без-запуска-модели">8. Практикум без запуска модели</h2>
+<p>Запускайте команды из корня репозитория в новом окне PowerShell. Нужны Node.js и Docker Desktop с Linux-контейнерами. Выберите свободное имя проекта. Ниже используется <code>review</code>. Если поменяете его, замените также <code>harness-sandbox-review</code> в командах Docker. Образы при первой сборке могут скачивать зависимости.</p>
+<h3 id="шаг-1-рассмотреть-план-запуска">Шаг 1. Рассмотреть план запуска</h3>
+<pre><code class="language-powershell">$env:BOX_PROJECT = 'review'
+$env:BOX_NETWORK = 'examples/network.off.json'
+$env:BOX_ENVIRONMENTS = 'examples/environments.no-pypi.json'
+$env:BOX_WORKSPACE_CONFIG = 'examples/workspace.empty.json'
+Remove-Item Env:STRATA_API_KEY, Env:STRATA_KEY_FILE -ErrorAction SilentlyContinue
+node manager.mjs mounts
+node manager.mjs config
+</code></pre>
+<p><a href="../examples/network.off.json">Режим off</a>, <a href="../examples/environments.no-pypi.json">три обработчика без PyPI</a> и <a href="../examples/workspace.empty.json">пустая конфигурация подключений</a> задаются только в этом окне. Удаление переменных затрагивает текущий процесс PowerShell. Файл ключа остаётся на месте. Не публикуйте полный вывод <code>config</code> без проверки — в нём могут быть пути Windows и адреса интерфейсов.</p>
+<p>В плане должно быть пять сервисов. У четырёх задано <code>network_mode: none</code>. У Python есть <code>PIP_NO_INDEX=1</code>. Источники <code>egress</code> и <code>pypi</code> отсутствуют. Это описание следующего запуска. До применения конфигурации работающие контейнеры сохраняют прежние настройки.</p>
+<h3 id="шаг-2-проверить-реальные-права">Шаг 2. Проверить реальные права</h3>
+<pre><code class="language-powershell">node manager.mjs start
+$ids = docker ps -q --filter 'label=com.docker.compose.project=harness-sandbox-review'
+if (-not $ids) { throw 'No running review containers' }
+docker inspect --format '{{.Name}} {{.Config.User}} {{.HostConfig.NetworkMode}} rootRO={{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}' $ids
+docker inspect --format '{{.Name}} {{range .Mounts}}{{println .Destination .RW}}{{end}}' $ids
+docker compose -p harness-sandbox-review port gateway 3082
+docker compose -p harness-sandbox-review exec -T harness sh -c 'id &amp;&amp; ls /sys/class/net &amp;&amp; grep -E &quot;CapEff|NoNewPrivs&quot; /proc/self/status'
+</code></pre>
+<p>Дождитесь успешного завершения <code>start</code>. Менеджер проверяет вход в веб-интерфейс и каталог моделей. Отсутствие сервера на 8091 допустимо. Не используйте пункт <strong>M</strong> или тест с флагом <code>--model</code>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Наблюдение</th>
+<th>Ожидаемый результат</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Первый <code>inspect</code></td>
+<td>Все пять служб показывают <code>1000:1000</code>, <code>rootRO=true</code>, <code>[ALL]</code> и <code>no-new-privileges:true</code>. Только шлюз подключён к сети Compose</td>
+</tr>
+<tr>
+<td>Второй <code>inspect</code></td>
+<td>Для каждого обработчика из именованных томов видны только <code>/work</code> и <code>/links/tools</code>. У Harness <code>/links/tools/node</code> имеет <code>false</code> в поле RW, каталог <code>tools/node</code> — <code>true</code>. Нет Docker socket и подключений Windows</td>
+</tr>
+<tr>
+<td>Публикация порта</td>
+<td><code>127.0.0.1</code> и динамический порт. Если видите <code>0.0.0.0</code> на стороне Windows, сначала проверьте настройки публикации</td>
+</tr>
+<tr>
+<td>Процесс внутри Harness</td>
+<td>UID и GID 1000, единственный интерфейс <code>lo</code>, нулевой <code>CapEff</code> и <code>NoNewPrivs</code> со значением 1</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="шаг-3-проверить-поведение">Шаг 3. Проверить поведение</h3>
+<pre><code class="language-powershell">node manager.mjs tool node node -- --version
+node test/config.mjs
+node test/workspace.mjs
+node test/network.mjs
+node test/prompt.mjs
+node test/harness.mjs
+node test/smoke.mjs
+node test/python.mjs
+</code></pre>
+<p>Версия Node.js и <code>exitCode</code> 0 показывают, что вызов проходит через смонтированный для чтения каталог сокета. <a href="../test/network.mjs">Проверка сети</a> использует подставные ответы DNS, включая смешанные публичные и частные адреса. <a href="../test/harness.mjs">Проверка Harness</a> проверяет отсутствие прокси в режиме <code>off</code>. <a href="../test/smoke.mjs">Интеграционный тест</a> проверяет ограничения доступа, большой вывод, коды ошибок и таймауты. <a href="../test/python.mjs">Тест Python</a> создаёт временную среду и устанавливает пакет из локальных колёс. Задания оставляют записи в журнале.</p>
+<p>Если результаты отличаются, сначала проверьте имя проекта, переменные <code>BOX_*</code>, образ и факт применения настроек. При неожиданном доступе остановите тестовый проект и выясните причину до подключения личных файлов. Если отказ связан с путём, проверьте корень сеанса и режим подключения папки.</p>
+<pre><code class="language-powershell">node manager.mjs stop
+</code></pre>
+<p>Закройте тестовое окно PowerShell. Остановка сохраняет данные <code>review</code>. Один набор тестов подтверждает конкретные свойства проверенной конфигурации. После смены образа, томов, сетевой политики или версии Docker повторите проверку.</p>
+</main></div>
+    <dialog id="viewer" aria-labelledby="caption">
+      <header><strong id="caption"></strong><button data-close>Закрыть ×</button></header>
+      <div class="stage"><img alt=""></div>
+      <footer>
+        <div class="controls"><button data-step="-0.25" aria-label="Масштаб −">−</button>
+        <button data-step="0" data-fit title="Масштаб">100</button>
+        <button data-step="0.25" aria-label="Масштаб +">+</button></div>
+        <button data-cdn>Перерисовать через CDN</button><span role="status"></span>
+        <small>Сеть нужна только для перерисовки через jsDelivr.</small>
+      </footer>
+    </dialog>
+    <script type="application/json" id="diagram-data">{"config": {"startOnLoad": false, "securityLevel": "strict", "theme": "base", "themeVariables": {"primaryColor": "#dcf5ed", "primaryTextColor": "#16343b", "primaryBorderColor": "#188375", "lineColor": "#406d76", "fontFamily": "Arial", "fontSize": "16px", "actorBkg": "#dcf5ed", "actorBorder": "#167662", "actorTextColor": "#123a35", "signalColor": "#28585b", "signalTextColor": "#16343b"}, "output": {"cssVariables": false}, "flowchart": {"htmlLabels": false, "rankSpacing": 30, "nodeSpacing": 24}}, "sources": ["flowchart TB\n    H[\"Harness\"]:::core\n    H -->|\"envtool python \u2026\"| R[\"python-rpc \u00b7 rpc.sock\"]:::worker\n    H \u003c-->|\"tools/python/\"| W[\"python-work\"]:::edge\n    R -->|\"HTTP \u00b7 Unix socket\"| P[\"python-tools\"]:::core\n    W \u003c-->|\"/work/\"| P\n    classDef core fill:#d3f0e9,stroke:#167662,color:#0a453e,stroke-width:2px\n    classDef edge fill:#fff0d6,stroke:#b3701f,color:#66410c\n    classDef worker fill:#e7effc,stroke:#5273a1,color:#163563\n", "flowchart TB\n    B[\"\u0411\u0440\u0430\u0443\u0437\u0435\u0440 Windows\"]:::edge -->|\"127.0.0.1 \u00b7 \u043f\u043e\u0440\u0442 Docker\"| G[\"Gateway \u00b7 3082\"]:::core\n    G -->|\"harness.sock\"| H[\"Harness \u00b7 3080\"]:::core\n    H -->|\"strata.sock\"| G\n    G -->|\"8091\"| M[\"\u0421\u0435\u0440\u0432\u0435\u0440 \u043c\u043e\u0434\u0435\u043b\u0438\"]:::edge\n    H -->|\"node-rpc\"| N[\"Node.js\"]:::worker\n    H -->|\"python-rpc\"| P[\"Python 3.11\"]:::worker\n    H -->|\"kali-rpc\"| K[\"Kali Linux\"]:::worker\n    classDef core fill:#d3f0e9,stroke:#167662,color:#0a453e,stroke-width:2px\n    classDef edge fill:#fff0d6,stroke:#b3701f,color:#66410c\n    classDef worker fill:#e7effc,stroke:#5273a1,color:#163563\n", "sequenceDiagram\n    participant H as Harness\n    participant E as envtool\n    participant W as node-tools\n    participant T as jq\n    H->>E: demo.json\n    E->>W: GET /tools\n    W-->>E: \u041a\u0430\u0442\u0430\u043b\u043e\u0433\n    E->>W: POST /run/jq\n    W-->>E: start \u00b7 ID\n    W->>T: spawn(argv)\n    T-->>W: stdout / stderr\n    W-->>E: NDJSON \u00b7 Base64\n    W-->>E: end \u00b7 exitCode\n    E-->>H: \u0421\u0432\u043e\u0434\u043a\u0430 \u0438 \u043f\u0443\u0442\u0438 \u043a \u043b\u043e\u0433\u0430\u043c\n", "flowchart TD\n    H[\"Harness \u00b7 8138\"]:::core -->|\"public / allowlist\"| E[\"egress\"]:::worker\n    P[\"Python \u00b7 8137\"]:::core -->|\"pypi = true\"| Y[\"pypi\"]:::worker\n    E --> G{\"\u0420\u0430\u0437\u0440\u0435\u0448\u0435\u043d\u044b \u0438\u043c\u044f \u0438 \u043f\u043e\u0440\u0442 443?\"}:::core\n    Y --> G\n    G -->|\"\u0414\u0430\"| D{\"\u0412\u0441\u0435 IPv4 \u0438\u0437 DNS \u0434\u043e\u043f\u0443\u0441\u0442\u0438\u043c\u044b?\"}:::core\n    G -->|\"\u041d\u0435\u0442\"| X[\"403\"]:::edge\n    D -->|\"\u041d\u0435\u0442\"| X\n    D -->|\"\u0414\u0430\"| C[\"\u0422\u0443\u043d\u043d\u0435\u043b\u044c \u043a \u043f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043d\u043e\u043c\u0443 IP\"]:::worker\n    classDef core fill:#d3f0e9,stroke:#167662,color:#0a453e,stroke-width:2px\n    classDef edge fill:#fff0d6,stroke:#b3701f,color:#66410c\n    classDef worker fill:#e7effc,stroke:#5273a1,color:#163563\n"], "url": "https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js"}</script>
+    <script>// The file itself, including zoom, works offline. Only the CDN button initiates a request.
+(() => {
+  const { config, sources, url } = JSON.parse(document.getElementById('diagram-data').textContent)
+  const dialog = document.querySelector('#viewer')
+  const stage = dialog.querySelector('.stage')
+  const img = stage.querySelector('img')
+  const state = dialog.querySelector('[role=status]')
+  const cloud = dialog.querySelector('[data-cdn]')
+  const ru = document.documentElement.lang === 'ru'
+  const local = ru ? 'Встроенная схема' : 'Embedded diagram'
+  const error = ru ? 'CDN недоступен. Оставлена встроенная схема.' : 'CDN unavailable. Using the embedded diagram.'
+  let scale = 1, index, frame, timeout
+  function resize(delta) {
+    scale = delta === 0 ? 1 : Math.max(0.5, Math.min(5, scale + delta))
+    const [w,h] = img.dataset.size.split(' ').map(Number)
+    const fit = Math.min((stage.clientWidth - 32) / w, (stage.clientHeight - 32) / h)
+    img.style.width = Math.round(fit * scale * w) + 'px'
+    dialog.querySelector('[data-fit]').textContent = Math.round(scale * 100) + '%'
+  }
+  function finish(msg) {
+    clearTimeout(timeout)
+    frame?.remove()
+    frame = undefined
+    state.textContent = msg
+    cloud.disabled = false
+  }
+  document.querySelectorAll('figure button').forEach((btn, i) => {
+    btn.addEventListener('click', () => {
+      index = i
+      const original = btn.closest('figure').querySelector('img')
+      img.src = original.src
+      img.alt = original.alt
+      img.dataset.size = original.dataset.size
+      dialog.querySelector('strong').textContent = original.alt
+      state.textContent = local
+      dialog.showModal()
+      resize(0)
+    })
+  })
+  dialog.querySelector('[data-close]').onclick = () => dialog.close()
+  dialog.onclose = () => finish(local)
+  dialog.addEventListener('click', e => {
+    if (e.target.hasAttribute('data-step')) resize(Number(e.target.dataset.step))
+  })
+  window.addEventListener('resize', () => { if (dialog.open) resize(0) })
+  // No same-origin access. The frame receives one public diagram as text.
+  // Render the returned SVG only as an image, never as parent document markup.
+  cloud.onclick = () => {
+    cloud.disabled = true
+    state.textContent = ru ? 'Загрузка Mermaid…' : 'Loading Mermaid…'
+    frame = document.createElement('iframe')
+    frame.sandbox = 'allow-scripts'
+    frame.hidden = true
+    const render = async () => {
+      try {
+        const { source, config } = await new Promise(resolve => {
+          window.onmessage = e => { if (e.source === parent) resolve(e.data) }
+          parent.postMessage('ready', '*')
+        })
+        mermaid.initialize(config)
+        const { svg } = await mermaid.render('remote', source)
+        parent.postMessage({svg}, '*')
+      } catch { parent.postMessage('failed', '*') }
+    }
+    frame.srcdoc = '<meta name="referrer" content="no-referrer"><script src="' + url + '"><\/script><script>(' + render.toString() + ')()<\/script>'
+    timeout = setTimeout(() => finish(error), 20000)
+    document.body.append(frame)
+  }
+  window.addEventListener('message', e => {
+    if (!frame || e.source !== frame.contentWindow) return
+    if (e.data === 'ready') frame.contentWindow.postMessage({source:sources[index], config}, '*')
+    else if (typeof e.data?.svg === 'string' && e.data.svg.startsWith('<svg ')) {
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(e.data.svg)
+      finish('Mermaid 13.0.0 · CDN')
+    } else finish(error)
+  })
+})()
+</script></body></html>

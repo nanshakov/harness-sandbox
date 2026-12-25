@@ -35,23 +35,21 @@
 
 ## Как устроен проект
 
-```text
-Windows       Браузер                          Strata
-                 │                         127.0.0.1:8091
-Docker           └─────────── gateway ───────────┘
-                                │
-                   веб-сокет и сокет модели
-                                │
-                     Harness · один чат
-                  /home/node/workspace
-           ┌────────────────────┼────────────────────┐
-       tools/node           tools/kali          tools/python
-        том + сокет          том + сокет          том + сокет
-           │                    │                    │
-    node-tools · /work    kali-tools · /work   python-tools · /work
-                                                     │
-                                           сокет PyPI → gateway
+```mermaid
+flowchart TB
+    B["Браузер Windows"]:::edge -->|"127.0.0.1 · порт Docker"| G["Gateway · 3082"]:::core
+    G -->|"harness.sock"| H["Harness · 3080"]:::core
+    H -->|"strata.sock"| G
+    G -->|"8091"| M["Сервер модели"]:::edge
+    H -->|"node-rpc"| N["Node.js"]:::worker
+    H -->|"python-rpc"| P["Python 3.11"]:::worker
+    H -->|"kali-rpc"| K["Kali Linux"]:::worker
+    classDef core fill:#d3f0e9,stroke:#167662,color:#0a453e,stroke-width:2px
+    classDef edge fill:#fff0d6,stroke:#b3701f,color:#66410c
+    classDef worker fill:#e7effc,stroke:#5273a1,color:#163563
 ```
+
+[Подробная схема изоляции и проверка прав](docs/Isolation.ru.md). Загрузки Harness и Python проходят через два дополнительных сокета, когда они включены.
 
 | Служба | Роль | Какие данные видит |
 | --- | --- | --- |
@@ -321,6 +319,10 @@ JADX помогает читать декомпилированный код. Д
 
 ## Границы доступа
 
+**[Как устроена изоляция](docs/Isolation.ru.md)** · [English](docs/Isolation.en.md)
+
+Отдельное руководство показывает путь одной команды через Unix-сокет, права на каждый том и настройки шлюза. Практикум в конце позволяет проверить их на отдельном проекте без запуска модели.
+
 **Изоляция сети.** У Harness и обработчиков задано `network_mode: none`. Доступен внутренний loopback. Harness выходит к публичным сайтам через отдельный [прокси загрузок](#как-настроить-интернет), если он включён. У каждой службы свой корневой раздел только для чтения, UID и GID 1000, `cap_drop: ALL`, `no-new-privileges` и отдельный временный раздел. Агент загружает нативные модули из своего /tmp. В /tmp обработчиков действует noexec. В /work разрешено запускать собранные программы.
 
 **Доступ к программам.** Каталог помогает обнаруживать команды. В обработчике разрешены установленные интерпретаторы и произвольный код с правами его пользователя. Обработчик не получает Docker socket, ключ Strata, историю чатов, общий домашний каталог агента или тома других обработчиков. Файлы каждого окружения в /work доступны процессам этого окружения и Harness на запись. Каталог задания не изолирует программы одного обработчика друг от друга.
@@ -436,4 +438,4 @@ Get-Content -Raw test/android.mjs | docker compose exec -T harness node --input-
 
 Описание сетевого режима и хранения данных есть в документации Docker о [сети none](https://docs.docker.com/engine/network/drivers/none/), [постоянных томах](https://docs.docker.com/engine/storage/volumes/) и [доступе к Docker Engine](https://docs.docker.com/engine/security/). Настройки памяти описаны в [справке Microsoft по WSL](https://learn.microsoft.com/en-us/windows/wsl/wsl-config), действие ручной очистки — в [документации ядра Linux](https://docs.kernel.org/admin-guide/sysctl/vm.html#drop-caches).
 
-Исходник руководства — [GUIDE.ru.md](GUIDE.ru.md). После правок запустите `python docs/render.py` из папки проекта. Для генерации HTML нужен Python с пакетом `markdown-it-py`. Для чтения готового руководства достаточно браузера.
+Исходник руководства — [GUIDE.ru.md](GUIDE.ru.md). После правок запустите `python docs/render.py` из папки проекта. Зависимости и команды для [сборки HTML со схемами](docs/BUILD.md) описаны отдельно. Для чтения готового руководства достаточно браузера.

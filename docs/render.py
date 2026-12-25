@@ -1,4 +1,6 @@
-"""Build the offline guide from GUIDE.ru.md. Requires markdown-it-py."""
+"""Build the guide and bilingual illustrated isolation manuals. See BUILD.md."""
+import base64
+import subprocess
 import html
 import json
 from pathlib import Path
@@ -21,40 +23,12 @@ for group, settings in limits.items():
 source = (ROOT / "GUIDE.ru.md").read_text(encoding="utf-8")
 translation = (ROOT / "docs" / "System-Prompt.ru.md").read_text(encoding="utf-8")
 source = source.replace("<!-- prompt -->", "### Русский перевод системной инструкции\n\n" + translation)
-tokens = md.parse(source.replace("<!-- limits -->", "\n".join(rows)))
-links = []
-headings = set()
-nav = []
-for i, token in enumerate(tokens):
-    if token.type == "heading_open":
-        name = tokens[i + 1].content
-        slug = re.sub(r"[^\w]+", "-", name.lower()).strip("-")
-        if slug in headings:
-            raise ValueError(f"Duplicate heading: {slug}")
-        headings.add(slug)
-        token.attrSet("id", slug)
-        if token.tag == "h2":
-            nav.append(f'<a href="#{slug}">{html.escape(name)}</a>')
-    for part in token.children or []:
-        if part.type == "link_open":
-            links.append(unquote(part.attrGet("href")))
-for href in links:
-    if href.startswith("#"):
-        if href[1:] not in headings:
-            raise ValueError(f"Invalid target: {href}")
-    elif not href.startswith("https://") and href != "Guide.html" and not (ROOT / href).is_file():
-        raise ValueError(f"Unresolved link: {href}")
-
-content = md.renderer.render(tokens, md.options, {})
-# The sidebar replaces the README's inline navigation.
-content = re.sub(r"</h1>\s*<p>.*?</p>", "</h1>", content, count=1)
-content = content.replace("<table>", '<div class="table"><table>').replace("</table>", "</table></div>")
 page = """<!doctype html>
-<html lang="ru"><head>
+<html lang="@@LANG@@"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>DeepSeek Harness · Окружения, изоляция и лимиты</title>
+<title>Harness Sandbox · @@TITLE@@</title>
 <style>
 *{box-sizing:border-box}
 html{scroll-padding-top:22px}
@@ -95,17 +69,150 @@ main{padding:24px 20px 60px}nav{display:grid;grid-template-columns:repeat(auto-f
 h2,h3{break-after:avoid;margin:20px 0 10px;padding-top:10px}h1{font-size:26pt}h2{font-size:17pt}h3{font-size:13pt}
 tr,pre,blockquote{break-inside:avoid}pre,pre code{color:black;background:#eee;white-space:pre-wrap;overflow-wrap:anywhere;font-size:9pt}
 .table{overflow:visible}th,td{font-size:9pt;padding:6px}a{color:inherit}}
+figure{margin:28px 0;border:1px solid #c9dcd7;border-radius:12px;background:white;overflow:hidden;break-inside:avoid}
+figcaption,dialog header,dialog footer,.controls{display:flex;gap:12px;align-items:center;justify-content:space-between}
+figcaption,dialog header,dialog footer{background:#edf5f2;color:#144941;font-weight:600;padding:12px 18px;font-size:15px}
+figure img{display:block;margin:20px auto;max-height:830px;object-fit:contain}
+button{color:#fff;background:#006961;border:0;border-radius:6px;cursor:pointer;padding:9px 13px;font:600 14px "Segoe UI",Arial,sans-serif;white-space:nowrap}
+button:hover{background:#114b47}button:focus-visible{outline:3px solid #cc7d20;outline-offset:3px}button:disabled{opacity:.6}
+dialog{border:none;border-radius:14px;padding:0;width:min(1240px,96vw);height:94vh;height:94dvh;color:#173b39}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgba(9,34,41,.75)}
+.stage{flex:1;overflow:auto;display:flex;min-height:0;padding:16px}
+.stage img{margin:auto;flex-shrink:0;align-self:flex-start}dialog footer{justify-content:flex-start;flex-wrap:wrap;font-size:13px;font-weight:400}
+dialog small{margin-left:auto;font-size:12px}.controls{gap:4px}.controls button{font-size:16px;min-width:40px}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:600px){figcaption,dialog header,dialog footer{padding:10px;font-size:13px;gap:8px}button{padding:8px;font-size:13px}dialog small{margin-left:0}figure img{margin:12px auto}}
+@media print{dialog,dialog[open],button{display:none}figure img{max-height:155mm}}
 </style>
 </head>
 <body id="top"><div class="layout">
-<aside><a class="brand" href="#top">DeepSeek Harness</a>
-<nav aria-label="Содержание">@@NAV@@</nav>
-<p class="note">Откройте <b>Start.bat</b> и выберите проект. Для поиска по руководству нажмите <b>Ctrl + F</b>.</p>
+<aside><a class="brand" href="#top">Harness Sandbox</a>
+<nav aria-label="@@TOC@@">@@NAV@@</nav>
+<p class="note">@@NOTE@@</p>
 </aside>
 <main><div class="label">Windows &nbsp; / &nbsp; Docker Desktop &nbsp; / &nbsp; WSL 2</div>
-@@MAIN@@</main></div></body></html>
+@@MAIN@@</main></div>@@VIEWER@@</body></html>
 """
-(ROOT / "Guide.html").write_text(
-    page.replace("@@NAV@@", "\n".join(nav)).replace("@@MAIN@@", content), encoding="utf-8"
-)
-print(f"Guide.html - {len(nav)} sections - {len(links)} links")
+
+DOCS = ROOT / "docs"
+CDN = "https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js"
+CONFIG = {
+    "startOnLoad": False, "securityLevel": "strict", "theme": "base",
+    "themeVariables": {
+        "primaryColor": "#dcf5ed", "primaryTextColor": "#16343b",
+        "primaryBorderColor": "#188375", "lineColor": "#406d76",
+        "fontFamily": "Arial", "fontSize": "16px",
+        "actorBkg": "#dcf5ed", "actorBorder": "#167662", "actorTextColor": "#123a35",
+        "signalColor": "#28585b", "signalTextColor": "#16343b"
+    },
+    "output": {"cssVariables": False},
+    "flowchart": {"htmlLabels": False, "rankSpacing": 30, "nodeSpacing": 24}
+}
+
+
+def diagrams_for(tokens, lang, titles):
+    sources = [t.content for t in tokens if t.type == "fence" and t.info == "mermaid"]
+    if len(sources) != len(titles):
+        raise ValueError("Check diagram captions")
+    payload = json.dumps({"config": CONFIG, "diagrams": sources})
+    result = subprocess.run(["node", str(DOCS / "diagrams.cjs")], input=payload,
+                            stdout=subprocess.PIPE, encoding="utf-8", check=True)
+    svgs = json.loads(result.stdout)
+    ru = lang == "ru"
+    buttons = "Увеличить" if ru else "Enlarge"
+    figures = []
+    for i, (title, svg) in enumerate(zip(titles, svgs, strict=True), 1):
+        size = re.search(r'viewBox="([^"]+)"', svg).group(1).split()[-2:]
+        uri = "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+        figures.append(
+            f'<figure><figcaption><span>{i:02} · {title}</span>'
+            f'<button type="button" aria-label="{buttons} · {title}">{buttons} ↗</button></figcaption>'
+            f'<img src="{uri}" data-size="{" ".join(size)}" alt="{title}" '
+            f'style="width:min(100%,{round(float(size[0]) * 1.15)}px)"></figure>'
+        )
+    data = json.dumps({"config": CONFIG, "sources": sources, "url": CDN}).replace("<", r"\u003c")
+    zoom = "Масштаб" if ru else "Zoom"
+    redraw = "Перерисовать через CDN" if ru else "Redraw via CDN"
+    close = "Закрыть" if ru else "Close"
+    help_text = ("Сеть нужна только для перерисовки через jsDelivr." if ru
+                 else "Only redrawing via jsDelivr needs a network connection.")
+    viewer = f"""
+    <dialog id="viewer" aria-labelledby="caption">
+      <header><strong id="caption"></strong><button data-close>{close} ×</button></header>
+      <div class="stage"><img alt=""></div>
+      <footer>
+        <div class="controls"><button data-step="-0.25" aria-label="{zoom} −">−</button>
+        <button data-step="0" data-fit title="{zoom}">100</button>
+        <button data-step="0.25" aria-label="{zoom} +">+</button></div>
+        <button data-cdn>{redraw}</button><span role="status"></span>
+        <small>{help_text}</small>
+      </footer>
+    </dialog>
+    <script type="application/json" id="diagram-data">{data}</script>
+    <script>{(DOCS / 'reader.js').read_text(encoding='utf-8')}</script>"""
+    return iter(figures), viewer
+
+
+def render(markdown, output, lang, titles=None):
+    tokens = md.parse(markdown)
+    title = next(tokens[i + 1].content for i, t in enumerate(tokens) if t.tag == "h1")
+    viewer = ""
+    if titles:
+        figures, viewer = diagrams_for(tokens, lang, titles)
+    links, headings, nav = [], set(), []
+    for i, token in enumerate(tokens):
+        if token.type == "fence" and token.info == "mermaid":
+            token.type = "html_block"
+            token.content = next(figures)
+        if token.type == "heading_open":
+            name = tokens[i + 1].content
+            slug = re.sub(r"[^\w]+", "-", name.lower()).strip("-")
+            if slug in headings:
+                raise ValueError(f"Duplicate heading: {slug}")
+            headings.add(slug)
+            token.attrSet("id", slug)
+            if token.tag == "h2":
+                caption = re.sub(r"^\d+\. ", "", name)
+                nav.append(f'<a href="#{slug}">{html.escape(caption)}</a>')
+        for part in token.children or []:
+            if part.type != "link_open":
+                continue
+            href = unquote(part.attrGet("href"))
+            links.append(href)
+            if href.endswith(("Isolation.ru.md", "Isolation.en.md")):
+                part.attrSet("href", href[:-3] + ".html")
+            elif href == "../GUIDE.ru.md":
+                part.attrSet("href", "../Guide.html")
+    for href in links:
+        if href.startswith("#"):
+            if href[1:] not in headings:
+                raise ValueError(f"Invalid target: {href}")
+        elif not href.startswith("https://") and href not in {"Guide.html", "Isolation.ru.html", "Isolation.en.html"} and not (output.parent / href).is_file():
+            raise ValueError(f"Unresolved link: {href}")
+
+    content = md.renderer.render(tokens, md.options, {})
+    content = content.replace(f'<a href="{output.name}">', '<a href="#top">')
+    if output.name == "Guide.html":
+        content = re.sub(r"</h1>\s*<p>.*?</p>", "</h1>", content, count=1)
+    content = content.replace("<table>", '<div class="table"><table>').replace("</table>", "</table></div>")
+    note = "Для поиска по руководству нажмите Ctrl + F." if lang == "ru" else "Press Ctrl + F to search this guide."
+    if titles:
+        note += (" Схемы встроены в файл. Нажмите «Увеличить» для просмотра." if lang == "ru"
+                 else "Diagrams are embedded. Select Enlarge to explore them.")
+    html_page = (page.replace("@@LANG@@", lang).replace("@@TITLE@@", html.escape(title))
+                 .replace("@@TOC@@", "Содержание" if lang == "ru" else "Contents").replace("@@NOTE@@", note)
+                 .replace("@@NAV@@", "\n".join(nav)).replace("@@MAIN@@", content).replace("@@VIEWER@@", viewer))
+    output.write_text(html_page, encoding="utf-8", newline="\n")
+    print(f"{output.name} - {len(nav)} sections - {len(links)} links - {len(titles or [])} diagrams")
+
+
+captions = {
+    "ru": ["Два тома для одного обработчика", "Путь от браузера к инструментам",
+           "Вызов jq через envtool", "Проверка назначения на шлюзе"],
+    "en": ["Two volumes per worker", "From browser to tools",
+           "Calling jq through envtool", "Gateway destination checks"],
+}
+for language, labels in captions.items():
+    text = (DOCS / f"Isolation.{language}.md").read_text(encoding="utf-8")
+    render(text, DOCS / f"Isolation.{language}.html", language, labels)
+render(source.replace("<!-- limits -->", "\n".join(rows)), ROOT / "Guide.html", "ru", [captions["ru"][1]])

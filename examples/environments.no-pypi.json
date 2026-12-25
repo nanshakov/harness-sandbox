@@ -1,0 +1,5 @@
+{
+  "node": { "target": "node-worker" },
+  "kali": { "target": "kali-worker" },
+  "python": { "target": "python-worker", "pypi": false }
+}

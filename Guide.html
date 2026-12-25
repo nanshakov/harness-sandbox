@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>DeepSeek Harness · Окружения, изоляция и лимиты</title>
+<title>Harness Sandbox · Один Harness и контейнеры с инструментами</title>
 <style>
 *{box-sizing:border-box}
 html{scroll-padding-top:22px}
@@ -44,10 +44,24 @@ main{padding:24px 20px 60px}nav{display:grid;grid-template-columns:repeat(auto-f
 h2,h3{break-after:avoid;margin:20px 0 10px;padding-top:10px}h1{font-size:26pt}h2{font-size:17pt}h3{font-size:13pt}
 tr,pre,blockquote{break-inside:avoid}pre,pre code{color:black;background:#eee;white-space:pre-wrap;overflow-wrap:anywhere;font-size:9pt}
 .table{overflow:visible}th,td{font-size:9pt;padding:6px}a{color:inherit}}
+figure{margin:28px 0;border:1px solid #c9dcd7;border-radius:12px;background:white;overflow:hidden;break-inside:avoid}
+figcaption,dialog header,dialog footer,.controls{display:flex;gap:12px;align-items:center;justify-content:space-between}
+figcaption,dialog header,dialog footer{background:#edf5f2;color:#144941;font-weight:600;padding:12px 18px;font-size:15px}
+figure img{display:block;margin:20px auto;max-height:830px;object-fit:contain}
+button{color:#fff;background:#006961;border:0;border-radius:6px;cursor:pointer;padding:9px 13px;font:600 14px "Segoe UI",Arial,sans-serif;white-space:nowrap}
+button:hover{background:#114b47}button:focus-visible{outline:3px solid #cc7d20;outline-offset:3px}button:disabled{opacity:.6}
+dialog{border:none;border-radius:14px;padding:0;width:min(1240px,96vw);height:94vh;height:94dvh;color:#173b39}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgba(9,34,41,.75)}
+.stage{flex:1;overflow:auto;display:flex;min-height:0;padding:16px}
+.stage img{margin:auto;flex-shrink:0;align-self:flex-start}dialog footer{justify-content:flex-start;flex-wrap:wrap;font-size:13px;font-weight:400}
+dialog small{margin-left:auto;font-size:12px}.controls{gap:4px}.controls button{font-size:16px;min-width:40px}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:600px){figcaption,dialog header,dialog footer{padding:10px;font-size:13px;gap:8px}button{padding:8px;font-size:13px}dialog small{margin-left:0}figure img{margin:12px auto}}
+@media print{dialog,dialog[open],button{display:none}figure img{max-height:155mm}}
 </style>
 </head>
 <body id="top"><div class="layout">
-<aside><a class="brand" href="#top">DeepSeek Harness</a>
+<aside><a class="brand" href="#top">Harness Sandbox</a>
 <nav aria-label="Содержание"><a href="#быстрый-запуск">Быстрый запуск</a>
 <a href="#как-устроен-проект">Как устроен проект</a>
 <a href="#установка-утилит-в-harness">Установка утилит в Harness</a>
@@ -63,7 +77,7 @@ tr,pre,blockquote{break-inside:avoid}pre,pre code{color:black;background:#eee;wh
 <a href="#диагностика">Диагностика</a>
 <a href="#команды-powershell">Команды PowerShell</a>
 <a href="#файлы-проекта-и-источники">Файлы проекта и источники</a></nav>
-<p class="note">Откройте <b>Start.bat</b> и выберите проект. Для поиска по руководству нажмите <b>Ctrl + F</b>.</p>
+<p class="note">Для поиска по руководству нажмите Ctrl + F. Схемы встроены в файл. Нажмите «Увеличить» для просмотра.</p>
 </aside>
 <main><div class="label">Windows &nbsp; / &nbsp; Docker Desktop &nbsp; / &nbsp; WSL 2</div>
 <h1 id="один-harness-и-контейнеры-с-инструментами">Один Harness и контейнеры с инструментами</h1>
@@ -143,22 +157,7 @@ tr,pre,blockquote{break-inside:avoid}pre,pre code{color:black;background:#eee;wh
 </tbody>
 </table></div>
 <h2 id="как-устроен-проект">Как устроен проект</h2>
-<pre><code class="language-text">Windows       Браузер                          Strata
-                 │                         127.0.0.1:8091
-Docker           └─────────── gateway ───────────┘
-                                │
-                   веб-сокет и сокет модели
-                                │
-                     Harness · один чат
-                  /home/node/workspace
-           ┌────────────────────┼────────────────────┐
-       tools/node           tools/kali          tools/python
-        том + сокет          том + сокет          том + сокет
-           │                    │                    │
-    node-tools · /work    kali-tools · /work   python-tools · /work
-                                                     │
-                                           сокет PyPI → gateway
-</code></pre>
+<figure><figcaption><span>01 · Путь от браузера к инструментам</span><button type="button" aria-label="Увеличить · Путь от браузера к инструментам">Увеличить ↗</button></figcaption><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGlkPSJoczAiIGNsYXNzPSJtZXJtYWlkIG1lcm1haWQtZmxvd2NoYXJ0IiB2aWV3Qm94PSIwIDAgNjA0IDQ2NCIgd2lkdGg9IjEwMCUiIHJvbGU9ImltZyIgYXJpYS1yb2xlZGVzY3JpcHRpb249ImZsb3djaGFydCIgZGF0YS1tZXJtYWlkLXZlcnNpb249IjEzLjAuMCIgc3R5bGU9Im1heC13aWR0aDo2MDRweCIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjE2Ij48ZyBjbGFzcz0iZWRnZVBhdGhzIiBmaWxsPSJub25lIiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0JfR18wIiBkYXRhLWFzdD0iZTpCJmd0O0ciPjxwYXRoIGQ9Ik0zNjIuOSw3NC44TDM2Mi45LDEyNC4yIiBmaWxsPSJub25lIi8+PHBhdGggY2xhc3M9Im1hcmtlciIgZD0iTTM2Mi45LDEzMS4yTDM1OC45LDEyMy4yTDM2Ni45LDEyMy4yWiIgZmlsbD0iIzQwNmQ3NiIgc3Ryb2tlPSJub25lIi8+PC9nPjxnIGNsYXNzPSJlZGdlIGZsb3djaGFydC1saW5rIGVkZ2UtdGhpY2tuZXNzLW5vcm1hbCBlZGdlLXBhdHRlcm4tc29saWQiIGRhdGEtaWQ9IkxfR19IXzAiIGRhdGEtYXN0PSJlOkcmZ3Q7SCI+PHBhdGggZD0iTTMwOS40NSwxNzkuNkwzMDkuNDUsMTkyLjZBNSw1IDAgMCwxIDMwNC40NSwxOTcuNkwxOTMuMTksMTk3LjZBNSw1IDAgMCwwIDE4OC4xOSwyMDIuNkwxODguMTksMjU1QTUsNSAwIDAsMCAxOTMuMTksMjYwTDI1OSwyNjBBNSw1IDAgMCwxIDI2NCwyNjVMMjY0LDI3MSIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik0yNjQsMjc4TDI2MCwyNzBMMjY4LDI3MFoiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjwvZz48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0hfR18wIiBkYXRhLWFzdD0iZTpIJmd0O0ciPjxwYXRoIGQ9Ik0zMTAsMjc4TDMxMCwyMDIuNkE1LDUgMCAwLDEgMzE1LDE5Ny42TDMyMC40NSwxOTcuNkE1LDUgMCAwLDAgMzI1LjQ1LDE5Mi42TDMyNS40NSwxODYuNiIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik0zMjUuNDUsMTc5LjZMMzI5LjQ1LDE4Ny42TDMyMS40NSwxODcuNloiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjwvZz48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0dfTV8wIiBkYXRhLWFzdD0iZTpHJmd0O00iPjxwYXRoIGQ9Ik00MDAuOSwxNzkuNkw0MDAuOSwxOTIuNkE1LDUgMCAwLDAgNDA1LjksMTk3LjZMNTAxLDE5Ny42QTUsNSAwIDAsMSA1MDYsMjAyLjZMNTA2LDI3MSIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik01MDYsMjc4TDUwMiwyNzBMNTEwLDI3MFoiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjwvZz48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0hfTl8wIiBkYXRhLWFzdD0iZTpIJmd0O04iPjxwYXRoIGQ9Ik0yNjQsMzI2LjRMMjY0LDMzOS40QTUsNSAwIDAsMSAyNTksMzQ0LjRMMTAzLDM0NC40QTUsNSAwIDAsMCA5OCwzNDkuNEw5OCw0MDAuMyIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik05OCw0MDcuM0w5NCwzOTkuM0wxMDIsMzk5LjNaIiBmaWxsPSIjNDA2ZDc2IiBzdHJva2U9Im5vbmUiLz48L2c+PGcgY2xhc3M9ImVkZ2UgZmxvd2NoYXJ0LWxpbmsgZWRnZS10aGlja25lc3Mtbm9ybWFsIGVkZ2UtcGF0dGVybi1zb2xpZCIgZGF0YS1pZD0iTF9IX1BfMCIgZGF0YS1hc3Q9ImU6SCZndDtQIj48cGF0aCBkPSJNMzAyLDMyNi40TDMwMiw0MDAuMyIgZmlsbD0ibm9uZSIvPjxwYXRoIGNsYXNzPSJtYXJrZXIiIGQ9Ik0zMDIsNDA3LjNMMjk4LDM5OS4zTDMwNiwzOTkuM1oiIGZpbGw9IiM0MDZkNzYiIHN0cm9rZT0ibm9uZSIvPjwvZz48ZyBjbGFzcz0iZWRnZSBmbG93Y2hhcnQtbGluayBlZGdlLXRoaWNrbmVzcy1ub3JtYWwgZWRnZS1wYXR0ZXJuLXNvbGlkIiBkYXRhLWlkPSJMX0hfS18wIiBkYXRhLWFzdD0iZTpIJmd0O0siPjxwYXRoIGQ9Ik0zNDAsMzI2LjRMMzQwLDMzOS40QTUsNSAwIDAsMCAzNDUsMzQ0LjRMNTAxLDM0NC40QTUsNSAwIDAsMSA1MDYsMzQ5LjRMNTA2LDQwMC4zIiBmaWxsPSJub25lIi8+PHBhdGggY2xhc3M9Im1hcmtlciIgZD0iTTUwNiw0MDcuM0w1MDIsMzk5LjNMNTEwLDM5OS4zWiIgZmlsbD0iIzQwNmQ3NiIgc3Ryb2tlPSJub25lIi8+PC9nPjwvZz48ZyBjbGFzcz0iZWRnZUxhYmVscyI+PGcgY2xhc3M9ImVkZ2VMYWJlbCIgZGF0YS1pZD0iTF9CX0dfMCI+PHJlY3QgeD0iMjcxLjIyIiB5PSI4Ni4zIiB3aWR0aD0iMTgzLjM2IiBoZWlnaHQ9IjI2LjQiIHJ4PSI2IiBmaWxsPSIjZjRmNGY0IiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM0M2IiIHg9IjM2Mi45IiB5PSIxMDQuNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjEyNy4wLjAuMSDCtyDQv9C+0YDRgiBEb2NrZXI8L3RleHQ+PC9nPjxnIGNsYXNzPSJlZGdlTGFiZWwiIGRhdGEtaWQ9IkxfR19IXzAiPjxyZWN0IHg9IjEzMy4wNiIgeT0iMjE1LjYiIHdpZHRoPSIxMTAuMjYiIGhlaWdodD0iMjYuNCIgcng9IjYiIGZpbGw9IiNmNGY0ZjQiIHN0cm9rZT0iIzQwNmQ3NiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzQzYiIgeD0iMTg4LjE5IiB5PSIyMzQuMDgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPmhhcm5lc3Muc29jazwvdGV4dD48L2c+PGcgY2xhc3M9ImVkZ2VMYWJlbCIgZGF0YS1pZD0iTF9IX0dfMCI+PHJlY3QgeD0iMjYzLjMyIiB5PSIyMTUuNiIgd2lkdGg9IjkzLjM2IiBoZWlnaHQ9IjI2LjQiIHJ4PSI2IiBmaWxsPSIjZjRmNGY0IiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM0M2IiIHg9IjMxMCIgeT0iMjM0LjA4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5zdHJhdGEuc29jazwvdGV4dD48L2c+PGcgY2xhc3M9ImVkZ2VMYWJlbCIgZGF0YS1pZD0iTF9HX01fMCI+PHJlY3QgeD0iNDgwLjIxIiB5PSIyMTUuNiIgd2lkdGg9IjUxLjU4IiBoZWlnaHQ9IjI2LjQiIHJ4PSI2IiBmaWxsPSIjZjRmNGY0IiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM0M2IiIHg9IjUwNiIgeT0iMjM0LjA4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj44MDkxPC90ZXh0PjwvZz48ZyBjbGFzcz0iZWRnZUxhYmVsIiBkYXRhLWlkPSJMX0hfTl8wIj48cmVjdCB4PSI1OC40MyIgeT0iMzYyLjQiIHdpZHRoPSI3OS4xNCIgaGVpZ2h0PSIyNi40IiByeD0iNiIgZmlsbD0iI2Y0ZjRmNCIgc3Ryb2tlPSIjNDA2ZDc2IiBzdHJva2Utd2lkdGg9IjEiLz48dGV4dCBmaWxsPSIjMTYzNDNiIiB4PSI5OCIgeT0iMzgwLjg4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5ub2RlLXJwYzwvdGV4dD48L2c+PGcgY2xhc3M9ImVkZ2VMYWJlbCIgZGF0YS1pZD0iTF9IX1BfMCI+PHJlY3QgeD0iMjU2LjIxIiB5PSIzNjIuNCIgd2lkdGg9IjkxLjU4IiBoZWlnaHQ9IjI2LjQiIHJ4PSI2IiBmaWxsPSIjZjRmNGY0IiBzdHJva2U9IiM0MDZkNzYiIHN0cm9rZS13aWR0aD0iMSIvPjx0ZXh0IGZpbGw9IiMxNjM0M2IiIHg9IjMwMiIgeT0iMzgwLjg4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5weXRob24tcnBjPC90ZXh0PjwvZz48ZyBjbGFzcz0iZWRnZUxhYmVsIiBkYXRhLWlkPSJMX0hfS18wIj48cmVjdCB4PSI0NzIuMjIiIHk9IjM2Mi40IiB3aWR0aD0iNjcuNTUiIGhlaWdodD0iMjYuNCIgcng9IjYiIGZpbGw9IiNmNGY0ZjQiIHN0cm9rZT0iIzQwNmQ3NiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzQzYiIgeD0iNTA2IiB5PSIzODAuODgiIHRleHQtYW5jaG9yPSJtaWRkbGUiPmthbGktcnBjPC90ZXh0PjwvZz48L2c+PGcgY2xhc3M9Im5vZGVzIiBmaWxsPSIjMTYzNDNiIj48ZyBjbGFzcz0ibm9kZSBkZWZhdWx0IGVkZ2UiIGRhdGEtaWQ9IkIiIGRhdGEtYXN0PSJuOkIiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDM2Mi45LDQxLjQpIj48cmVjdCB4PSItOTAiIHk9Ii0zMy40IiB3aWR0aD0iMTgwIiBoZWlnaHQ9IjY2LjgiIGZpbGw9IiNmZmYwZDYiIHN0cm9rZT0iI2IzNzAxZiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzY2NDEwYyIgdGV4dC1hbmNob3I9Im1pZGRsZSIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+PHRzcGFuIHg9IjAiIHk9Ii0zLjkyIj7QkdGA0LDRg9C30LXRgDwvdHNwYW4+PHRzcGFuIHg9IjAiIHk9IjE0LjQ4Ij5XaW5kb3dzPC90c3Bhbj48L3RleHQ+PC9nPjxnIGNsYXNzPSJub2RlIGRlZmF1bHQgY29yZSIgZGF0YS1pZD0iRyIgZGF0YS1hc3Q9Im46RyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzYyLjksMTU1LjQpIj48cmVjdCB4PSItOTAiIHk9Ii0yNC4yIiB3aWR0aD0iMTgwIiBoZWlnaHQ9IjQ4LjQiIGZpbGw9IiNkM2YwZTkiIHN0cm9rZT0iIzE2NzY2MiIgc3Ryb2tlLXdpZHRoPSIycHgiLz48dGV4dCBmaWxsPSIjMGE0NTNlIiB4PSIwIiB5PSI1LjI4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5HYXRld2F5IMK3IDMwODI8L3RleHQ+PC9nPjxnIGNsYXNzPSJub2RlIGRlZmF1bHQgY29yZSIgZGF0YS1pZD0iSCIgZGF0YS1hc3Q9Im46SCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzAyLDMwMi4yKSI+PHJlY3QgeD0iLTkwIiB5PSItMjQuMiIgd2lkdGg9IjE4MCIgaGVpZ2h0PSI0OC40IiBmaWxsPSIjZDNmMGU5IiBzdHJva2U9IiMxNjc2NjIiIHN0cm9rZS13aWR0aD0iMnB4Ii8+PHRleHQgZmlsbD0iIzBhNDUzZSIgeD0iMCIgeT0iNS4yOCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+SGFybmVzcyDCtyAzMDgwPC90ZXh0PjwvZz48ZyBjbGFzcz0ibm9kZSBkZWZhdWx0IGVkZ2UiIGRhdGEtaWQ9Ik0iIGRhdGEtYXN0PSJuOk0iIHRyYW5zZm9ybT0idHJhbnNsYXRlKDUwNiwzMDIuMikiPjxyZWN0IHg9Ii05MCIgeT0iLTI0LjIiIHdpZHRoPSIxODAiIGhlaWdodD0iNDguNCIgZmlsbD0iI2ZmZjBkNiIgc3Ryb2tlPSIjYjM3MDFmIiBzdHJva2Utd2lkdGg9IjEiLz48dGV4dCBmaWxsPSIjNjY0MTBjIiB4PSIwIiB5PSI1LjI4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7QodC10YDQstC10YAg0LzQvtC00LXQu9C4PC90ZXh0PjwvZz48ZyBjbGFzcz0ibm9kZSBkZWZhdWx0IHdvcmtlciIgZGF0YS1pZD0iTiIgZGF0YS1hc3Q9Im46TiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoOTgsNDMxLjUpIj48cmVjdCB4PSItOTAiIHk9Ii0yNC4yIiB3aWR0aD0iMTgwIiBoZWlnaHQ9IjQ4LjQiIGZpbGw9IiNlN2VmZmMiIHN0cm9rZT0iIzUyNzNhMSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgZmlsbD0iIzE2MzU2MyIgeD0iMCIgeT0iNS4yOCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+Tm9kZS5qczwvdGV4dD48L2c+PGcgY2xhc3M9Im5vZGUgZGVmYXVsdCB3b3JrZXIiIGRhdGEtaWQ9IlAiIGRhdGEtYXN0PSJuOlAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMwMiw0MzEuNSkiPjxyZWN0IHg9Ii05MCIgeT0iLTI0LjIiIHdpZHRoPSIxODAiIGhlaWdodD0iNDguNCIgZmlsbD0iI2U3ZWZmYyIgc3Ryb2tlPSIjNTI3M2ExIiBzdHJva2Utd2lkdGg9IjEiLz48dGV4dCBmaWxsPSIjMTYzNTYzIiB4PSIwIiB5PSI1LjI4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5QeXRob24gMy4xMTwvdGV4dD48L2c+PGcgY2xhc3M9Im5vZGUgZGVmYXVsdCB3b3JrZXIiIGRhdGEtaWQ9IksiIGRhdGEtYXN0PSJuOksiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDUwNiw0MzEuNSkiPjxyZWN0IHg9Ii05MCIgeT0iLTI0LjIiIHdpZHRoPSIxODAiIGhlaWdodD0iNDguNCIgZmlsbD0iI2U3ZWZmYyIgc3Ryb2tlPSIjNTI3M2ExIiBzdHJva2Utd2lkdGg9IjEiLz48dGV4dCBmaWxsPSIjMTYzNTYzIiB4PSIwIiB5PSI1LjI4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5LYWxpIExpbnV4PC90ZXh0PjwvZz48L2c+PC9zdmc+" data-size="604 464" alt="Путь от браузера к инструментам" style="width:min(100%,695px)"></figure><p><a href="docs/Isolation.ru.html">Подробная схема изоляции и проверка прав</a>. Загрузки Harness и Python проходят через два дополнительных сокета, когда они включены.</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -875,6 +874,8 @@ envtool kali zipalign -- 4 /work/built.apk /work/aligned.apk
 </tbody>
 </table></div>
 <h2 id="границы-доступа">Границы доступа</h2>
+<p><strong><a href="docs/Isolation.ru.html">Как устроена изоляция</a></strong> · <a href="docs/Isolation.en.html">English</a></p>
+<p>Отдельное руководство показывает путь одной команды через Unix-сокет, права на каждый том и настройки шлюза. Практикум в конце позволяет проверить их на отдельном проекте без запуска модели.</p>
 <p><strong>Изоляция сети.</strong> У Harness и обработчиков задано <code>network_mode: none</code>. Доступен внутренний loopback. Harness выходит к публичным сайтам через отдельный <a href="#%D0%BA%D0%B0%D0%BA-%D0%BD%D0%B0%D1%81%D1%82%D1%80%D0%BE%D0%B8%D1%82%D1%8C-%D0%B8%D0%BD%D1%82%D0%B5%D1%80%D0%BD%D0%B5%D1%82">прокси загрузок</a>, если он включён. У каждой службы свой корневой раздел только для чтения, UID и GID 1000, <code>cap_drop: ALL</code>, <code>no-new-privileges</code> и отдельный временный раздел. Агент загружает нативные модули из своего /tmp. В /tmp обработчиков действует noexec. В /work разрешено запускать собранные программы.</p>
 <p><strong>Доступ к программам.</strong> Каталог помогает обнаруживать команды. В обработчике разрешены установленные интерпретаторы и произвольный код с правами его пользователя. Обработчик не получает Docker socket, ключ Strata, историю чатов, общий домашний каталог агента или тома других обработчиков. Файлы каждого окружения в /work доступны процессам этого окружения и Harness на запись. Каталог задания не изолирует программы одного обработчика друг от друга.</p>
 <p><strong>Граница доверия.</strong> Один Harness видит все подключённые рабочие каталоги и может передавать сведения между ними. При работе с недоверенными проектами учитывайте ссылки, инструкции в файлах и возможность подмены результатов. Используйте отдельные проекты для раздельных данных. Учитывайте, что в логах, кэшах, томах и диалогах могут остаться секреты. Агент может менять свои журналы. Контейнеры используют общее ядро Linux. Систему не следует использовать для запуска заведомо вредоносного кода.</p>
@@ -1035,5 +1036,95 @@ Get-Content -Raw test/android.mjs | docker compose exec -T harness node --input-
 </tbody>
 </table></div>
 <p>Описание сетевого режима и хранения данных есть в документации Docker о <a href="https://docs.docker.com/engine/network/drivers/none/">сети none</a>, <a href="https://docs.docker.com/engine/storage/volumes/">постоянных томах</a> и <a href="https://docs.docker.com/engine/security/">доступе к Docker Engine</a>. Настройки памяти описаны в <a href="https://learn.microsoft.com/en-us/windows/wsl/wsl-config">справке Microsoft по WSL</a>, действие ручной очистки — в <a href="https://docs.kernel.org/admin-guide/sysctl/vm.html#drop-caches">документации ядра Linux</a>.</p>
-<p>Исходник руководства — <a href="GUIDE.ru.md">GUIDE.ru.md</a>. После правок запустите <code>python docs/render.py</code> из папки проекта. Для генерации HTML нужен Python с пакетом <code>markdown-it-py</code>. Для чтения готового руководства достаточно браузера.</p>
-</main></div></body></html>
+<p>Исходник руководства — <a href="GUIDE.ru.md">GUIDE.ru.md</a>. После правок запустите <code>python docs/render.py</code> из папки проекта. Зависимости и команды для <a href="docs/BUILD.md">сборки HTML со схемами</a> описаны отдельно. Для чтения готового руководства достаточно браузера.</p>
+</main></div>
+    <dialog id="viewer" aria-labelledby="caption">
+      <header><strong id="caption"></strong><button data-close>Закрыть ×</button></header>
+      <div class="stage"><img alt=""></div>
+      <footer>
+        <div class="controls"><button data-step="-0.25" aria-label="Масштаб −">−</button>
+        <button data-step="0" data-fit title="Масштаб">100</button>
+        <button data-step="0.25" aria-label="Масштаб +">+</button></div>
+        <button data-cdn>Перерисовать через CDN</button><span role="status"></span>
+        <small>Сеть нужна только для перерисовки через jsDelivr.</small>
+      </footer>
+    </dialog>
+    <script type="application/json" id="diagram-data">{"config": {"startOnLoad": false, "securityLevel": "strict", "theme": "base", "themeVariables": {"primaryColor": "#dcf5ed", "primaryTextColor": "#16343b", "primaryBorderColor": "#188375", "lineColor": "#406d76", "fontFamily": "Arial", "fontSize": "16px", "actorBkg": "#dcf5ed", "actorBorder": "#167662", "actorTextColor": "#123a35", "signalColor": "#28585b", "signalTextColor": "#16343b"}, "output": {"cssVariables": false}, "flowchart": {"htmlLabels": false, "rankSpacing": 30, "nodeSpacing": 24}}, "sources": ["flowchart TB\n    B[\"\u0411\u0440\u0430\u0443\u0437\u0435\u0440 Windows\"]:::edge -->|\"127.0.0.1 \u00b7 \u043f\u043e\u0440\u0442 Docker\"| G[\"Gateway \u00b7 3082\"]:::core\n    G -->|\"harness.sock\"| H[\"Harness \u00b7 3080\"]:::core\n    H -->|\"strata.sock\"| G\n    G -->|\"8091\"| M[\"\u0421\u0435\u0440\u0432\u0435\u0440 \u043c\u043e\u0434\u0435\u043b\u0438\"]:::edge\n    H -->|\"node-rpc\"| N[\"Node.js\"]:::worker\n    H -->|\"python-rpc\"| P[\"Python 3.11\"]:::worker\n    H -->|\"kali-rpc\"| K[\"Kali Linux\"]:::worker\n    classDef core fill:#d3f0e9,stroke:#167662,color:#0a453e,stroke-width:2px\n    classDef edge fill:#fff0d6,stroke:#b3701f,color:#66410c\n    classDef worker fill:#e7effc,stroke:#5273a1,color:#163563\n"], "url": "https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js"}</script>
+    <script>// The file itself, including zoom, works offline. Only the CDN button initiates a request.
+(() => {
+  const { config, sources, url } = JSON.parse(document.getElementById('diagram-data').textContent)
+  const dialog = document.querySelector('#viewer')
+  const stage = dialog.querySelector('.stage')
+  const img = stage.querySelector('img')
+  const state = dialog.querySelector('[role=status]')
+  const cloud = dialog.querySelector('[data-cdn]')
+  const ru = document.documentElement.lang === 'ru'
+  const local = ru ? 'Встроенная схема' : 'Embedded diagram'
+  const error = ru ? 'CDN недоступен. Оставлена встроенная схема.' : 'CDN unavailable. Using the embedded diagram.'
+  let scale = 1, index, frame, timeout
+  function resize(delta) {
+    scale = delta === 0 ? 1 : Math.max(0.5, Math.min(5, scale + delta))
+    const [w,h] = img.dataset.size.split(' ').map(Number)
+    const fit = Math.min((stage.clientWidth - 32) / w, (stage.clientHeight - 32) / h)
+    img.style.width = Math.round(fit * scale * w) + 'px'
+    dialog.querySelector('[data-fit]').textContent = Math.round(scale * 100) + '%'
+  }
+  function finish(msg) {
+    clearTimeout(timeout)
+    frame?.remove()
+    frame = undefined
+    state.textContent = msg
+    cloud.disabled = false
+  }
+  document.querySelectorAll('figure button').forEach((btn, i) => {
+    btn.addEventListener('click', () => {
+      index = i
+      const original = btn.closest('figure').querySelector('img')
+      img.src = original.src
+      img.alt = original.alt
+      img.dataset.size = original.dataset.size
+      dialog.querySelector('strong').textContent = original.alt
+      state.textContent = local
+      dialog.showModal()
+      resize(0)
+    })
+  })
+  dialog.querySelector('[data-close]').onclick = () => dialog.close()
+  dialog.onclose = () => finish(local)
+  dialog.addEventListener('click', e => {
+    if (e.target.hasAttribute('data-step')) resize(Number(e.target.dataset.step))
+  })
+  window.addEventListener('resize', () => { if (dialog.open) resize(0) })
+  // No same-origin access. The frame receives one public diagram as text.
+  // Render the returned SVG only as an image, never as parent document markup.
+  cloud.onclick = () => {
+    cloud.disabled = true
+    state.textContent = ru ? 'Загрузка Mermaid…' : 'Loading Mermaid…'
+    frame = document.createElement('iframe')
+    frame.sandbox = 'allow-scripts'
+    frame.hidden = true
+    const render = async () => {
+      try {
+        const { source, config } = await new Promise(resolve => {
+          window.onmessage = e => { if (e.source === parent) resolve(e.data) }
+          parent.postMessage('ready', '*')
+        })
+        mermaid.initialize(config)
+        const { svg } = await mermaid.render('remote', source)
+        parent.postMessage({svg}, '*')
+      } catch { parent.postMessage('failed', '*') }
+    }
+    frame.srcdoc = '<meta name="referrer" content="no-referrer"><script src="' + url + '"><\/script><script>(' + render.toString() + ')()<\/script>'
+    timeout = setTimeout(() => finish(error), 20000)
+    document.body.append(frame)
+  }
+  window.addEventListener('message', e => {
+    if (!frame || e.source !== frame.contentWindow) return
+    if (e.data === 'ready') frame.contentWindow.postMessage({source:sources[index], config}, '*')
+    else if (typeof e.data?.svg === 'string' && e.data.svg.startsWith('<svg ')) {
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(e.data.svg)
+      finish('Mermaid 13.0.0 · CDN')
+    } else finish(error)
+  })
+})()
+</script></body></html>

@@ -1,6 +1,6 @@
 # Harness Sandbox
 
-**English** · [Русский](README.ru.md) · [Руководство](GUIDE.ru.md)
+**English** · [Русский](README.ru.md) · [Isolation guide](docs/Isolation.en.md) · [Руководство](GUIDE.ru.md)
 
 Run one DeepSeek Harness chat with separate Node.js, Python 3.11 and Kali Linux containers on Windows. The agent can discover installed commands, pass a file to a worker, build a project and read the complete output of a long job. Each project keeps its own chat history, tools and working files in Docker volumes.
 
@@ -71,6 +71,8 @@ From Harness Bash, use `envtool search pdf` to find tools and `envtool info kali
 - **Personal utilities** — put executables in `bin/` or install a trusted npm CLI with `npm install -g`. The user prefix is `packages/`. Both executable directories are on PATH.
 
 ## Configuration and trust boundaries
+
+[How isolation works](docs/Isolation.en.md) traces a command across Unix sockets, maps every volume and shows how to verify the running containers with both download proxies disabled. An [offline edition](docs/Isolation.en.html) is included.
 
 | Setting | What to change |
 | --- | --- |
