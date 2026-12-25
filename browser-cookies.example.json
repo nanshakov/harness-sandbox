@@ -1,0 +1,16 @@
+{
+  "default": {
+    "portal": {
+      "origin": "https://portal.example.org",
+      "cookies": [
+        { "name": "session", "value": "REPLACE_ME", "path": "/", "httpOnly": true, "sameSite": "Lax" }
+      ]
+    },
+    "docs": {
+      "origin": "https://docs.example.org",
+      "cookies": [
+        { "name": "session_id", "value": "REPLACE_ME" }
+      ]
+    }
+  }
+}

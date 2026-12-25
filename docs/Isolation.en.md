@@ -63,6 +63,8 @@ flowchart TB
     H -->|"node-rpc"| N["Node.js"]:::worker
     H -->|"python-rpc"| P["Python 3.11"]:::worker
     H -->|"kali-rpc"| K["Kali Linux"]:::worker
+    H -->|"browser-rpc"| A["Playwright · Chromium"]:::worker
+    A -->|"egress · HTTPS"| G
     classDef core fill:#d3f0e9,stroke:#167662,color:#0a453e,stroke-width:2px
     classDef edge fill:#fff0d6,stroke:#b3701f,color:#66410c
     classDef worker fill:#e7effc,stroke:#5273a1,color:#163563
@@ -77,10 +79,18 @@ Harness uses port 3080 for its UI and 8091 for its model relay. The optional pro
 | `<box>-rpc` | Worker at `/links/tools/rpc.sock` | Harness mounts `/links/tools/<box>` as `ro` |
 | `node-web` | Harness at `/links/web/harness.sock` | Gateway, `ro` |
 | `model` | Gateway at `/links/model/strata.sock` | Harness, `ro` |
-| `egress` | Gateway at `/links/egress/proxy.sock` | Harness, `ro` unless mode is `off` |
+| `egress` | Gateway at `/links/egress/proxy.sock` | Harness and Chromium, `ro` unless mode is `off` |
 | `pypi` | Gateway at `/links/pypi/proxy.sock` | Only Python workers with `pypi: true`, `ro` |
 
 Here `<box>` is a name in [environments.json](../environments.json). Docker prefixes volume names with the Compose project. The gateway has no work volume mounts, although it carries web UI and model traffic.
+
+### Browser and background job boundaries
+
+The Windows browser displays the chat. The separate [Chromium service](../runtime/browser.mjs) accepts a small set of Playwright actions over its RPC socket. It exposes no shell or debugging port. Its temporary profile uses a 768 MiB tmpfs with 256 MiB configured for shared memory. The internal Chromium sandbox is disabled. The outer container restrictions still apply. Treat untrusted sites as a risk.
+
+The host manager sends user-selected cookie blocks by stdin to an admin client inside the browser container. Its private socket stays in /tmp. The browser reuses the gateway policy and restricts a signed-in session to one hostname. Every conversation in a project can use a loaded block. Clear it with `node manager.mjs cookies clear`. The plaintext source file and captured output persist. Avoid including the file in mounts or imports.
+
+The [scheduler](../runtime/jobs.mjs) owns the worker connection for background commands. Disconnecting the CLI leaves it running. Cancelling closes the worker connection. The project keeps status and output on disk. A stopped Harness cannot resume a running process and marks unfinished entries interrupted after startup. Repeating a job requires explicit action.
 
 ## 4. Trace a command end to end
 
@@ -127,7 +137,7 @@ The manager combines [compose.yaml](../compose.yaml), [worker.yaml](../worker.ya
 | `user: 1000:1000`, `cap_drop: ALL` | Services start without root or additional Linux capabilities. Ordinary file ownership rights still apply |
 | `no-new-privileges:true` | The [kernel](https://docs.kernel.org/userspace-api/no_new_privs.html) prevents gaining privileges through program execution, including setuid. Existing permissions remain |
 | `read_only: true` | The root filesystem is read-only. Explicit volumes, tmpfs and writable mounts have independent modes |
-| `/tmp` | A 160 MiB tmpfs with `nosuid,nodev`. Harness uses `exec` for native modules. Gateway and workers use `noexec`. Interpreters can read scripts. Worker commands use a separate on-disk `TMPDIR` under `/work` |
+| `/tmp` | A 160 MiB tmpfs (768 MiB in Chromium) with `nosuid,nodev`. Harness uses `exec` for native modules. Gateway and workers use `noexec`. Interpreters can read scripts. Worker commands use a separate on-disk `TMPDIR` under `/work` |
 | `init: true` | A small init process handles signals and reaps children. Jobs still share a container |
 
 The Harness `workspace-write` setting adds tool restrictions within a session. Choose `/home/node/workspace` as the root so it includes `tools/` and `.envtool/`. System instructions describe desired behavior. Linux permissions still apply when instructions change.
@@ -175,6 +185,7 @@ The [gateway](../runtime/gateway.mjs) rebuilds headers and forwards only `GET /v
 ```mermaid
 flowchart TD
     H["Harness · 8138"]:::core -->|"public / allowlist"| E["egress"]:::worker
+    A["Chromium"]:::core -->|"public / allowlist"| E
     P["Python · 8137"]:::core -->|"pypi = true"| Y["pypi"]:::worker
     E --> G{"Host and port 443 allowed?"}:::core
     Y --> G

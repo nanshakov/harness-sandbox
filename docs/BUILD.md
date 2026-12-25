@@ -13,6 +13,6 @@ Invoke-WebRequest -Uri 'https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid
 python docs/render.py
 ```
 
-The build reads [GUIDE.ru.md](../GUIDE.ru.md), [Isolation.ru.md](Isolation.ru.md), [Isolation.en.md](Isolation.en.md), the prompt translation and limits. It needs no Docker engine, model or credentials. Subsequent builds work offline with the dependencies installed. Keep the bundle in the ignored `.local` directory.
+The build reads [GUIDE.ru.md](../GUIDE.ru.md), [Isolation.ru.md](Isolation.ru.md), [Isolation.en.md](Isolation.en.md), the prompt translation, limits and [ROADMAP.md](../ROADMAP.md). The same command builds the filterable [roadmap](../Roadmap.html) for offline use. It needs no Docker engine, model or credentials. Subsequent builds work offline with the dependencies installed. Keep the bundle in the ignored `.local` directory.
 
 Edit the Mermaid fences in Markdown and keep the captions in [render.py](render.py) in diagram order. [diagrams.cjs](diagrams.cjs) renders the embedded images. [reader.js](reader.js) runs the viewer. Rebuild and commit the updated HTML along with the sources. Test both languages with the network disabled before trying the CDN button.

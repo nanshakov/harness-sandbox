@@ -187,7 +187,7 @@ def render(markdown, output, lang, titles=None):
         if href.startswith("#"):
             if href[1:] not in headings:
                 raise ValueError(f"Invalid target: {href}")
-        elif not href.startswith("https://") and href not in {"Guide.html", "Isolation.ru.html", "Isolation.en.html"} and not (output.parent / href).is_file():
+        elif not href.startswith("https://") and href not in {"Roadmap.html", "Guide.html", "Isolation.ru.html", "Isolation.en.html"} and not (output.parent / href).is_file():
             raise ValueError(f"Unresolved link: {href}")
 
     content = md.renderer.render(tokens, md.options, {})
@@ -216,3 +216,55 @@ for language, labels in captions.items():
     text = (DOCS / f"Isolation.{language}.md").read_text(encoding="utf-8")
     render(text, DOCS / f"Isolation.{language}.html", language, labels)
 render(source.replace("<!-- limits -->", "\n".join(rows)), ROOT / "Guide.html", "ru", [captions["ru"][1]])
+
+# ROADMAP.md remains the editable source. Filters work offline, even via file://.
+items = md.parse((ROOT / "ROADMAP.md").read_text(encoding="utf-8"))
+sections = ['<a href="Guide.html">← Руководство</a>', '<a href="ROADMAP.md">Исходный Markdown</a>']
+for index, token in enumerate(items):
+    if token.type == "heading_open" and token.tag == "h2":
+        identifier = "section-" + str(len(sections))
+        token.attrSet("id", identifier)
+        sections.append(f'<a href="#{identifier}">{html.escape(items[index+1].content)}</a>')
+body = md.renderer.render(items, md.options, {})
+body = body.replace("<table>", '<div class="table"><table>').replace("</table>", "</table></div>")
+filters = """
+<div class="filters"><input type="search" placeholder="Поиск по коду или тексту" aria-label="Поиск">
+<select aria-label="Статус"><option value="">Все статусы</option></select>
+<output aria-live="polite"></output></div>
+"""
+body = body.replace("<h2 ", filters + "<h2 ", 1)
+extras = """
+<style>
+.filters{display:flex;gap:12px;flex-wrap:wrap;align-items:center;position:sticky;top:0;background:#fcfcf9;padding:14px 0}
+input,select{font:inherit;padding:8px 12px;border:1px solid #9db6b4;border-radius:6px;color:#143841;background:white}
+input{flex:1;min-width:200px}output{color:#006961;font-weight:600}html{scroll-padding-top:95px}
+td:nth-child(2){color:#43586b}tr.done td:nth-child(2){font-weight:600;color:#00705c}
+td:nth-child(n+3){min-width:205px}td:first-child{white-space:nowrap}h1{max-width:none}
+@media print{.filters{display:none}}@media(max-width:600px){html{scroll-padding-top:155px}}
+</style>
+<script>
+const input=document.querySelector('input'), select=document.querySelector('select')
+const rows=[...document.querySelectorAll('tbody tr')]
+const statusOf=r=>r.cells[1].textContent.trim()
+for(const st of new Set(rows.map(statusOf))) select.add(new Option(st,st))
+function update(){
+  let count=0
+  for(const row of rows){
+    row.classList.toggle('done',statusOf(row)==='Готово')
+    row.hidden=(select.value && statusOf(row)!==select.value)||!row.textContent.toLowerCase().includes(input.value.trim().toLowerCase())
+    if(!row.hidden) count++
+  }
+  for(const table of document.querySelectorAll('.table')){
+    const empty=!table.querySelector('tbody tr:not([hidden])')
+    table.hidden=table.previousElementSibling.hidden=empty
+  }
+  document.querySelector('output').textContent=count+' из '+rows.length
+}
+input.oninput=select.onchange=update
+update()
+</script>
+"""
+roadmap = page.replace("@@LANG@@", "ru").replace("@@VIEWER@@", "").replace("@@TOC@@", "Темы").replace("@@TITLE@@", "Задачи и решения").replace("@@NAV@@", "\n".join(sections)).replace("@@MAIN@@", body + extras)
+roadmap = re.sub(r'<p class="note">.*?</p>', '<p class="note">Правки сохраняйте в ROADMAP.md. Обновить HTML можно командой python docs/render.py.</p>', roadmap)
+(ROOT / "Roadmap.html").write_text(roadmap, encoding="utf-8", newline="\n")
+print("Roadmap.html -", len(sections)-2, "sections")

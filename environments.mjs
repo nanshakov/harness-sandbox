@@ -40,7 +40,7 @@ export function toolServices(table, L = readLimits(), policy = readNetwork()) {
   const volumes = {}
   for (const [box, options] of Object.entries(table)) {
     if (!/^[a-z][a-z0-9-]{0,30}$/.test(box) ||
-      ['harness', 'gateway', 'list', 'search', 'info', 'history', 'logs', 'help', 'boxes'].includes(box) ||
+      ['harness', 'gateway', 'list', 'search', 'info', 'history', 'logs', 'help', 'boxes', 'run', 'jobs', 'status', 'wait', 'retry', 'cancel'].includes(box) ||
       !options || typeof options !== 'object' || Array.isArray(options) ||
       Object.keys(options).filter(key => key !== 'pypi').length !== 1 ||
       ('pypi' in options && (options.target !== 'python-worker' || typeof options.pypi !== 'boolean'))) {
@@ -48,11 +48,11 @@ export function toolServices(table, L = readLimits(), policy = readNetwork()) {
     }
     const { target, image } = options
     let build
-    if (typeof target === 'string' && ['node-worker','kali-worker','python-worker'].includes(target)) {
+    if (typeof target === 'string' && ['node-worker','kali-worker','python-worker','browser-worker'].includes(target)) {
       build = { context: '.', target }
     } else if (typeof image === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9.:_/@-]+$/.test(image)) {
       build = { context: '.', target: 'external-worker', args: { TOOL_BASE: image } }
-    } else throw new Error('Ожидается target node-worker, kali-worker, python-worker или image для ' + box)
+    } else throw new Error('Ожидается target node-worker, kali-worker, python-worker, browser-worker или image для ' + box)
     const service = box + '-tools'
     const rpc = box + '-rpc'
     const work = box + '-work'
@@ -65,6 +65,17 @@ export function toolServices(table, L = readLimits(), policy = readNetwork()) {
       extends: { file: 'worker.yaml', service: 'worker' },
       build,
       volumes: [rpc + ':/links/tools', work + ':/work'],
+    }
+    if (target === 'browser-worker') {
+      const browser = services[service]
+      browser.tmpfs = ['/tmp:rw,noexec,nosuid,nodev,size=' + L.browserTmpMiB + 'm,mode=1777']
+      browser.shm_size = L.browserShmMiB + 'm'
+      browser.environment.HOME = '/tmp/browser'
+      if (policy.mode !== 'off') {
+        browser.environment.BROWSER_PROXY = '1'
+        browser.volumes.push('egress:/links/egress:ro')
+        browser.depends_on = { gateway: { condition: 'service_started' } }
+      }
     }
     if (target === 'python-worker') {
       if (options.pypi) config.environment.PIP_PROXY = 'http://127.0.0.1:8137'

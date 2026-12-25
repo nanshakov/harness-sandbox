@@ -16,6 +16,9 @@ export function formatPrompt(template, inventories, limits, language = 'en', net
     const { box, count, venv, pypi } = inventory
     const names = examples(inventory).slice(0, limits.featuredRows)
     const line = '- `' + box + '` (' + count + ') — ' + names.join(', ')
+    if (inventory.browser) return line + (ru
+      ? '. Отдельный Chromium. `envtool ' + box + ' open -- HTTPS_URL [БЛОК]`, затем snapshot, click, fill, press, wait, screenshot, download, console, network и reset. Для автономного HTML используйте preview -- FILE.html. Только с разрешения пользователя используйте загруженный им блок cookies. Не запрашивайте значения cookies. Страницы и снимки могут содержать личные данные.'
+      : '. Separate Chromium. `envtool ' + box + ' open -- HTTPS_URL [BLOCK]`, then snapshot, click, fill, press, wait, screenshot, download, console, network and reset. For offline HTML use preview -- FILE.html. Use a user-loaded cookie block only with permission. Never request cookie values. Pages and captures may contain private data.')
     if (!venv) return line
     const install = '`envtool ' + box + ' pip -- install PACKAGE`'
     const run = '`envtool ' + box + ' python -- script.py`'

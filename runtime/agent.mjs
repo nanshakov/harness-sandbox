@@ -1,3 +1,4 @@
+import { startScheduler } from './jobs.mjs'
 import { L } from './limits.mjs'
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -25,6 +26,7 @@ const reports = await Promise.all(boxes.map(async box => {
   console.log('envtool · ' + box + ' · ' + inventory.count + ' commands')
   return inventory
 }))
+startScheduler(reports)
 const instructions = formatPrompt(readFileSync(new URL('./instructions.md', import.meta.url), 'utf8'), reports, L, 'en', network)
 const config = [
   { id: 'system-prompt', config: { personaSuffix: instructions } },

@@ -107,3 +107,16 @@ USER 1000:1000
 WORKDIR /work
 ENTRYPOINT ["/opt/box/node", "/opt/box/worker.mjs"]
 CMD []
+
+FROM base AS browser-base
+WORKDIR /opt/box
+RUN apt-get -o Acquire::Retries=3 update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends chromium fonts-liberation ca-certificates && \
+    rm -rf /var/lib/apt/lists/* && install -d -o 1000 -g 1000 /work /links/egress
+RUN npm install --no-audit --no-fund --ignore-scripts playwright-core@1.66.1
+
+FROM browser-base AS browser-worker
+COPY runtime/browser*.mjs runtime/limits.mjs runtime/rpc.mjs runtime/catalog.mjs runtime/relay.mjs runtime/ready.mjs /opt/box/
+USER 1000:1000
+WORKDIR /work
+CMD ["node", "/opt/box/browser.mjs"]

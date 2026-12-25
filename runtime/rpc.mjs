@@ -35,7 +35,7 @@ async function readReply(peer, res, onRecord) {
     return
   }
   const value = JSON.parse(buffer)
-  if (res.statusCode !== 200 || value.box !== peer) throw new Error(value.error || 'wrong worker')
+  if (res.statusCode !== 200 || value.box !== peer) throw Object.assign(new Error(value.error || 'wrong worker'), {statusCode:res.statusCode})
   return value
 }
 
@@ -44,7 +44,7 @@ export function request(peer, path, job, onRecord) {
   return new Promise((resolve, reject) => {
     const req = http.request({
       socketPath: '/links/tools/' + peer + '/rpc.sock', path, method: job ? 'POST' : 'GET',
-      agent: false, timeout: job ? 0 : L.catalogSeconds * 1000,
+      agent: false, signal: job?.signal, timeout: job ? 0 : L.catalogSeconds * 1000,
       headers: job ? {
         'content-length': job.size,
         'x-envtool-file': job.file ? '1' : '0',

@@ -3,7 +3,8 @@ import { environments, toolServices } from './environments.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, openSync, closeSync, fstatSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { configPath, mountsFor, printMounts, sendDirectory } from './workspace.mjs'
-import { basename } from 'node:path'
+import { parseBlocks } from './runtime/browser-profiles.mjs'
+import { basename, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -195,6 +196,36 @@ function editConfig(path) {
   editor.on('error', err => console.error(err.message))
   editor.unref()
 }
+function browserCookies(action, label) {
+  const file = resolve(cwd, process.env.BOX_COOKIE_FILE || 'browser-cookies.local.json')
+  if (action === 'edit' || action === 'init') {
+    if (!existsSync(file)) {
+      const sample = JSON.parse(readFileSync(resolve(cwd,'browser-cookies.example.json'),'utf8'))
+      writeFileSync(file, JSON.stringify({[project]:sample.default},null,2) + '\n',{flag:'wx',mode:0o600})
+    }
+    if (action === 'edit') editConfig(file)
+    else console.log(file)
+    return
+  }
+  if (!['load','clear'].includes(action)) throw new Error('cookies init | edit | load [BLOCK] | clear')
+  const browser = Object.entries(environments()).find(([,v]) => v.target === 'browser-worker')?.[0]
+  if (!browser) throw new Error('Нет окружения Chromium')
+  let input = ''
+  if (action === 'load') {
+    if (!existsSync(file)) throw new Error('Сначала выполните cookies edit')
+    try {
+      const data = JSON.parse(readFileSync(file,'utf8').replace(/^\uFEFF/, ''))
+      const group = data[project]
+      const blocks = label ? {[label]:group[label]} : group
+      parseBlocks(blocks)
+      input = JSON.stringify(blocks)
+      if (Buffer.byteLength(input) > limits().browserCookiesKiB * 1024) throw new Error()
+    } catch { throw new Error('Проверьте JSON, проект ' + project + ', имя блока, origin, значения, срок и browserCookiesKiB. Замените REPLACE_ME или удалите лишний блок.') }
+  }
+  const id = compose(['ps','-q',browser + '-tools'],{quiet:true})
+  if (!/^[a-f0-9]+$/.test(id)) throw new Error('Сначала запустите проект')
+  command('docker',['exec','-i',id,'node','/opt/box/browser-admin.mjs',action],{input})
+}
 async function menu() {
   const rl = createInterface({ input: process.stdin, output: process.stdout })
   const lines = rl[Symbol.asyncIterator]()
@@ -216,7 +247,8 @@ async function menu() {
         '  C  Сбросить файловый кэш всей WSL без перезапуска',
         '  T  Найти команды         P  Настроить подключения файлов и папок',
         '  L  Глобальные лимиты     H  Документация HTML',
-        '  N  Сетевой доступ Harness для загрузок и установки программ',
+        '  N  Сетевой доступ Harness и Chromium для загрузок и установки программ',
+        '  B  Cookies Chromium      J  Фоновые задания',
         '  K  Поиск в репозитории пакетов Kali на момент сборки',
         '',
       ].join('\n'))
@@ -246,6 +278,17 @@ async function menu() {
         else if (action === 'n' || action === 'т') {
           console.log('Режимы HTTPS · public, allowlist (точные имена из domains), off. Сохраните и выберите 1.')
           editConfig(process.env.BOX_NETWORK || 'network.json')
+        }
+        else if (action === 'b' || action === 'и') {
+          const op = await ask('1 Файл   2 Загрузить   3 Очистить сессию и блоки в памяти   0 Назад')
+          if (op === '1') browserCookies('edit')
+          if (op === '2') browserCookies('load',await ask('Имя блока или Enter для всех блоков проекта'))
+          if (op === '3') browserCookies('clear')
+        }
+        else if (action === 'j' || action === 'о') {
+          exec(box,['envtool','jobs'])
+          const op = await ask('status / logs / cancel / retry или Enter для возврата')
+          if (['status','logs','cancel','retry'].includes(op)) exec(box,['envtool',op,await ask('ID')])
         }
         else if (action === 'm') await launchModel()
         else if (action === 't' || action === 'е') await findTools(ask)
@@ -295,7 +338,8 @@ async function main([action, ...args]) {
   }
   if (action === 'config') return compose(['config'], { mounts: mountsFor(project) })
   if (action === 'import') return importFile(args[0])
+  if (action === 'cookies') return browserCookies(...args)
   if (action === 'tool') return exec(box, ['envtool', ...args])
-  throw new Error('start, open, model, status, build, stop, clear-cache, limits, apply-wsl, config, mounts, packages NAME, import PATH, tool ...')
+  throw new Error('start, open, model, status, build, stop, clear-cache, limits, apply-wsl, config, mounts, packages NAME, import PATH, cookies ..., tool ...')
 }
 main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1 })
