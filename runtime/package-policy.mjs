@@ -13,6 +13,7 @@ export function packagePolicy(value) {
 }
 export function decision(request,policy) {
   const {action,manager}=request
+  if(action==='create')return policy.system==='deny'?'deny':'ask'
   if(['list','refresh'].includes(action))return 'auto'
   if(['remove','clean'].includes(action)&&policy.remove==='deny')return 'deny'
   if(manager==='apt'||action==='rollback')return policy.system

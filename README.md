@@ -69,6 +69,14 @@ Use **Обзор** (Browse) to choose a file or folder for one-time imports and 
 - In **Программы**, inspect installed software, review requests from the agent and manage user packages or rebuilt images. Package policies guide installation workflows. Code running in a worker still has that worker's permissions.
 - Build a React and TypeScript app with Vite, ESLint, Prettier and Vitest in Node.js. The Chromium worker can preview it through a project socket. The Excel worker includes Python libraries and headless LibreOffice Calc for recalculation and PDF export. See the [Excel guide](docs/Excel.ru.md).
 
+### Request a worker from chat
+
+Ask “Use environment_create to request a worker named viz, based on python, with the Debian package graphviz for order diagrams. Report the request ID and stop.” In the project panel open **Программы → Harness → Запросы агента → Рассмотреть**. Review the project, name, base, purpose and packages. Reject the request or save your work and approve. If jobs are active, wait for them to finish and approve again.
+
+Builder uses one of `python`, `node`, `excel`, `office` or `media` and optional APT packages. It tests the image, attaches a private work volume and a Unix socket, then recreates Harness. Adding Node also reconnects Chromium for previews. Unsaved processes and open pages can be lost. Chats and volume data persist. Reopen Harness, re-enable mobile access if needed and ask “Check the ID with environment_packages, list environments and run dot -V in viz.”
+
+The project stores this worker locally. The shared `environments.json` stays unchanged. System policy can deny requests. Approval is always required. The request cannot specify a Dockerfile, image, host path or network access. Docker may use the network during the build. Runtime proxy access requires separate configuration.
+
 ## How a job runs
 
 ```text

@@ -75,7 +75,7 @@ async function overview(project) {
   } catch(e) {engine=false; error=e.message}
   const up = rows.some(r=>r.service==='harness' && r.state==='running')
   const inventory = up ? await tool(project,'boxes').then(JSON.parse).catch(e=>{error=e.message; return []}) : []
-  const boxes = Object.entries(environments()).map(([box,settings])=>({box,...settings,...inventory.find(b=>b.box===box)}))
+  const boxes = Object.entries(environments(project)).map(([box,settings])=>({box,...settings,...inventory.find(b=>b.box===box)}))
   return {project,projects:[...projects],engine,rows,boxes,up,model:await model,windows,error,
     network:readNetwork().mode,refresh:L.panelRefreshSeconds,poll:L.jobPollMs,operations:records(project),tests}
 }
@@ -144,7 +144,7 @@ function snapshotArguments(project,command,data) {
       ensure(title && title.length<=snapshotNameChars && note.length<=snapshotNoteChars,
         `Введите имя до ${snapshotNameChars} символов и заметку до ${snapshotNoteChars} символов`)
       ensure(Array.isArray(data.targets),'Выберите состав снапшота')
-      const targets = new Set(['harness',...Object.keys(environments())])
+      const targets = new Set(['harness',...Object.keys(environments(project))])
       ensure(data.targets.every(key=>targets.has(key)) && new Set(data.targets).size===data.targets.length,'Проверьте выбранные окружения')
       const options = ['chats','history','cache','images','protect'].filter(flag).map(key=>'--'+key)
       return ['--name='+title,...(note ? ['--note='+note] : []),...(data.targets.length ? ['--env',data.targets.join(',')] : []),...options]
@@ -173,7 +173,7 @@ function argumentsFor(project,action,data) {
   }
   const box = () => {
     const key = string(data.box)
-    ensure(Object.hasOwn(environments(),key) && /^[a-z][a-z0-9-]*$/.test(key),'Нет такого окружения')
+    ensure(Object.hasOwn(environments(project),key) && /^[a-z][a-z0-9-]*$/.test(key),'Нет такого окружения')
     return key
   }
   if (['model','clear-cache','apply-wsl'].includes(action)) ensure(windows,'Только для Windows')
@@ -193,12 +193,12 @@ function argumentsFor(project,action,data) {
   if (action==='packages') return ['packages',string(data.query)]
   if (action==='search') return ['tool',...(data.query ? ['search',box(),string(data.query)] : ['list',box()])]
   if (action==='browserAction') {
-    ensure(environments().browser?.target==='browser-worker','Нет окружения Chromium')
+    ensure(environments(project).browser?.target==='browser-worker','Нет окружения Chromium')
     ensure(['open','app','snapshot','text','screenshot','console','network','reset'].includes(data.command))
     ensure(Array.isArray(data.args) && data.args.length<=2 && data.args.every(v=>typeof v==='string' && !v.includes('\0')))
     if(data.command==='app'){
       const [source,path='/']=data.args
-      ensure(environments()[source]?.target==='node-worker'&&path.startsWith('/')&&!path.startsWith('//')&&!path.includes('\\'),'Выберите Node.js и путь внутри приложения')
+      ensure(environments(project)[source]?.target==='node-worker'&&path.startsWith('/')&&!path.startsWith('//')&&!path.includes('\\'),'Выберите Node.js и путь внутри приложения')
     }
     return ['tool',...jobScope(data),'browser',data.command,'--',...data.args]
   }
@@ -287,7 +287,7 @@ export async function dispatch({project,action,...data},stop,mobile) {
     }
     case 'packageInfo': return packageInfo(project,data.box)
     case 'packageProfile': return enableProfile(data.profile)
-    case 'packagePolicy': return savePolicy(project,environments(),data.box,data.policy)
+    case 'packagePolicy': return savePolicy(project,environments(project),data.box,data.policy)
     case 'cleanup': {
       if (data.apply) ensure(data.confirm===true && typeof data.before==='string','Сначала проверьте список и подтвердите удаление')
       return cleanupProject(project,data,operations,(...args)=>
@@ -297,7 +297,7 @@ export async function dispatch({project,action,...data},stop,mobile) {
     case 'snapshotEstimate': {
       const selected = data.targets
       ensure(Array.isArray(selected) && typeof data.images==='boolean')
-      const allowed = new Set(['harness',...Object.keys(environments())])
+      const allowed = new Set(['harness',...Object.keys(environments(project))])
       ensure(selected.every(t=>allowed.has(t)) && new Set(selected).size===selected.length)
       return JSON.parse(await read(process.execPath,['manager.mjs','snapshot','estimate',
         ...(selected.length?['--env',selected.join(',')]:[]),...(data.images?['--images']:[])],project,0))

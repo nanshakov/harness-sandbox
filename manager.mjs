@@ -36,7 +36,7 @@ function compose(args, opts = {}) {
   if (['ls', 'port'].includes(args[0]) || (args[0] === 'exec' && !args[2]?.endsWith('-tools'))) {
     return command('docker', [...composeArgs(), ...args], opts)
   }
-  const table = environments()
+  const table = environments(project)
   const graph = projectServices(project,table)
   if (['up','config'].includes(args[0]) && routingEnabled(project)) enableRouting(graph,table)
   if (args[0] !== 'build') applyVolumes(graph, project)
@@ -89,7 +89,7 @@ async function openHarness(open) {
 }
 function stopDetached() {
   const name = composeArgs()[2]
-  const active = new Set(Object.keys(toolServices(environments()).services))
+  const active = new Set(Object.keys(toolServices(environments(project)).services))
   const rows = command('docker', ['ps', '--filter', 'label=com.docker.compose.project=' + name,
     '--format', '{{.ID}} {{.Label "com.docker.compose.service"}}'], { quiet: true })
   for (const row of rows.split('\n')) {
@@ -135,8 +135,8 @@ function importFile(path) {
   } finally { closeSync(fd) }
 }
 async function findTools(ask) {
-  const box = await ask('Окружение (' + Object.keys(environments()).join(', ') + ')')
-  if (!Object.hasOwn(environments(), box)) throw new Error('Нет такого окружения')
+  const box = await ask('Окружение (' + Object.keys(environments(project)).join(', ') + ')')
+  if (!Object.hasOwn(environments(project), box)) throw new Error('Нет такого окружения')
   const query = await ask('Название команды, пакет или слово по-английски. Enter для всех')
   const result = JSON.parse(exec('harness', ['envtool', ...(query ? ['search', box, query] : ['list', box])], { quiet: true }))
   if (!query) return console.log(box, '·', result.count, 'команд\n' + result.tools.join('  '))
@@ -220,7 +220,7 @@ function browserCookies(action, label) {
     return
   }
   if (!['load','clear'].includes(action)) throw new Error('cookies init | edit | load [BLOCK] | clear')
-  const browser = Object.entries(environments()).find(([,v]) => v.target === 'browser-worker')?.[0]
+  const browser = Object.entries(environments(project)).find(([,v]) => v.target === 'browser-worker')?.[0]
   if (!browser) throw new Error('Нет окружения Chromium')
   let input = ''
   if (action === 'load') {
@@ -420,7 +420,7 @@ async function main([action, ...args]) {
   if (action === 'status') { console.log('Strata · ' + await modelStatus()); return compose(['ps', '-a']) }
   if (action === 'stop') return stopProject()
   if (action === 'build') {
-    const table = environments()
+    const table = environments(project)
     const services = args.map(name => {
       if (['harness', 'gateway'].includes(name)) return name
       if (!Object.hasOwn(table, name)) throw new Error('Нет такого окружения · ' + name)

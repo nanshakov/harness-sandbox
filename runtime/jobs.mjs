@@ -125,6 +125,7 @@ export function startScheduler(inventories) {
     }
   }
   async function dispatch({action,id,spec}) {
+    if(action==='environment-state')return {pending:pending.size}
     if(action==='package-state' && boxes.includes(id)){
       return {box:id,pending:[...pending.values()].filter(item=>item.row.box===id).length}
     }
@@ -157,7 +158,7 @@ export function startScheduler(inventories) {
     if (action === 'retry' && (retries.get(id) !== spec || removing.has(id))) {
       throw new Error('Retry requires a recent completed job from this Harness session')
     }
-    if (draining('/tmp/.harness-package-drain-'+box)) throw new Error('Worker is updating. Retry after Builder finishes.')
+    if (draining('/tmp/.harness-environment-drain') || draining('/tmp/.harness-package-drain-'+box)) throw new Error('Worker is updating. Retry after Builder finishes.')
     if (pending.size >= L.queueJobs) throw new Error('Background queue full')
     const row = {id:randomUUID(),box,tool,space,sessionId,state:'queued',submittedAt:now(),exitCode:null,
       ...(action === 'retry' ? {retryOf:id} : {})}

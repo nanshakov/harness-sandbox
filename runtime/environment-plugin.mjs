@@ -1,5 +1,6 @@
 // DeepSeek Harness adapter. The wire protocol, workers and execution history
 // belong to envtool. Other frontends can use its CLI without loading Cordis.
+import { creationBases } from './packages.mjs'
 import { createRequire } from 'node:module'
 import { writeFileSync } from 'node:fs'
 import { boxes, seconds, validArgs } from './rpc.mjs'
@@ -26,6 +27,13 @@ const packages = {type:'array',items:string,description:'Package names, optional
 const program = (description,parameters,action) => ({description,parameters,argv:({update,...args})=>
   ['--package',JSON.stringify({...args,action:update?'update':action})]})
 const definitions = {
+  environment_create: {
+    description:'Request a new isolated worker for this project. Built-in base, optional Debian packages. Always pending owner approval. Report ID and end this turn. Harness restarts on approval.',
+    parameters:{name:{...string,required:true,description:'New lowercase worker ID, e.g. viz'},
+      base:{...string,required:true,enum:creationBases},purpose:{...string,required:true,description:'Short reason for a separate worker'},
+      packages:{type:'array',items:string,description:'Optional Debian APT package names only'}},
+    argv:args=>['--package',JSON.stringify({...args,action:'create',box:'harness'})],
+  },
   environment_install:program('Install trusted packages in one environment. apt requires host approval. A pending ID is not a successful install.',
     {box:destination,manager:{...manager,required:true},packages:{...packages,required:true},update:{type:'boolean'}},'install'),
   environment_packages:program('Inspect packages by box, manager and optional exact names, or check an approval by requestId.',

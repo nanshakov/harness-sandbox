@@ -15,7 +15,7 @@ function target(data,action){
   const {project,box,parts}=data
   check(typeof project==='string' && projectPattern.test(project))
   check(typeof box==='string' && /^[a-z][a-z0-9-]{0,30}$/.test(box) &&
-    (box==='harness' || Object.hasOwn(environments(),box)) && box!=='gateway','Неизвестное окружение')
+    (box==='harness' || Object.hasOwn(environments(project),box)) && box!=='gateway','Неизвестное окружение')
   check(Array.isArray(parts) && (parts.length || action==='list') && parts.every(s=>
     typeof s==='string' && s && s!=='.' && s!=='..' && s.isWellFormed() &&
     !/[\/\\\x00-\x1f\x7f\uFFFD]/.test(s) && Buffer.byteLength(s)<=255) &&

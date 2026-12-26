@@ -37,7 +37,7 @@ function settle({id,request:original,status}){
   const done=files().filter(name=>name.endsWith('.done')&&uuid.test(name.slice(0,-5)))
   if(!['approved','rejected','failed'].includes(status)||!isDeepStrictEqual(read(entry(id)).request,original))
     throw Error('Request changed')
-  const result={id,status,time:new Date().toISOString(),box:original.box}
+  const result={id,status,time:new Date().toISOString(),box:original.action==='create'?original.name:original.box}
   writeFileSync(entry(id,'.done'),JSON.stringify(result),{flag:'wx',mode:0o600})
   unlinkSync(entry(id))
   if(done.length>=L.packageHistory) {
@@ -71,6 +71,7 @@ export async function agentPackage(input) {
   if(data.manager==='apt'&&!['list','refresh'].includes(data.action) &&
       (data.box==='harness'||process.env.BOX_APT_TARGETS!==undefined&&!process.env.BOX_APT_TARGETS.split(',').includes(data.box)))
     throw Error('Builder unavailable for this environment')
+  if(data.action==='create' && boxes.includes(data.name))throw Error('Environment already exists')
   const mode=decision(data,packagePolicy(rules[data.box]||{}))
   if(mode==='deny') throw Error('Denied by project package policy')
   if(mode==='ask'){

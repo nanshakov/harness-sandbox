@@ -4,6 +4,7 @@ export const packageActions = {
 }
 
 const operationNames = {
+  create: 'Создание окружения через Builder',
   install: 'Установка', update: 'Обновление', remove: 'Удаление',
   download: 'Загрузка файла', build: 'Сборка из исходников', clean: 'Очистка кэша',
   refresh: 'Обновление каталога', rollback: 'Откат образа',
@@ -120,6 +121,7 @@ export function packagePanel({ browse = () => '', page, modal, esc, ico, btn, op
   }
 
   function requestTarget(request) {
+    if (request.action === 'create') return [request.name, request.base, request.purpose, formatNames(request.packages)].filter(Boolean).join(' · ')
     return formatNames(request.packages) || request.url || request.source || ''
   }
 
@@ -163,7 +165,10 @@ export function packagePanel({ browse = () => '', page, modal, esc, ico, btn, op
 
   function content() {
     const views = { inventory: inventoryPanel, requests: requestsPanel, history: historyPanel, policy: policyPanel }
-    return views[tab]()
+    const creations = data.requests?.filter(r => r.request.action === 'create').length
+    const banner = tab !== 'requests' && creations ? '<section class="card row"><strong class="grow">Новые окружения на согласовании · ' +
+      creations + '</strong>' + actionButton('Запросы агента', 'tab', 'bot', 'primary', 'requests') + '</section>' : ''
+    return banner + views[tab]()
   }
 
   function switchTab(next) {
@@ -323,6 +328,9 @@ export function packagePanel({ browse = () => '', page, modal, esc, ico, btn, op
 
   function impact(request) {
     const { action, manager } = request
+    if (action === 'create') return 'Builder соберёт образ для этого проекта. При сборке может потребоваться интернет. Новых сетевых разрешений окружение не получит. Активные задания отложат подключение до повторного подтверждения. Сохраните работу. Будет пересоздан Harness' +
+      (request.base === 'node' ? ' и подключённые контейнеры Chromium' : '') +
+      '. Процессы прервутся, файлы в томах и диалоги сохранятся. Снова откройте Harness, при необходимости включите мобильный доступ.'
     if (action === 'rollback') return 'Builder вернёт предыдущий образ и пересоздаст контейнер выбранного окружения. Активное задание может отложить откат.'
     if (manager === 'apt') return 'Builder выполнит операцию APT при сборке нового образа и пересоздаст контейнер выбранного окружения. Активное задание может отложить применение.'
     if (action === 'download') return 'Файл загрузится по HTTPS в хранилище программ окружения.' +
@@ -337,7 +345,11 @@ export function packagePanel({ browse = () => '', page, modal, esc, ico, btn, op
 
   function confirmation(request, approvalId = null, back) {
     const dangerous = ['remove', 'clean', 'rollback'].includes(request.action)
-    const values = [['Окружение', boxTitle(request.box)], ['Операция', operationNames[request.action] || request.action],
+    const values = request.action === 'create' ? [
+      ['Проект', project], ['Операция', operationNames.create], ['Новое окружение', request.name],
+      ['Основа', request.base], ['Пакеты APT', formatNames(request.packages) || 'Без дополнительных пакетов'],
+      ['Причина от агента', request.purpose],
+    ] : [['Окружение', boxTitle(request.box)], ['Операция', operationNames[request.action] || request.action],
       ['Менеджер', managerNames[request.manager] || request.manager], ['Пакеты', formatNames(request.packages)],
       ['Ссылка', request.url], ['Имя файла', request.filename], ['Папка исходников', request.source],
       ['Система сборки', systemNames[request.system]], ['Имя команды', request.name]]

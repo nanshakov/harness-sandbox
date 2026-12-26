@@ -2,9 +2,14 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { projectServices } from '../environments.mjs'
+import { existsSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
+import { mountsFor } from '../workspace.mjs'
+import { enableRouting, routingEnabled } from '../routing.mjs'
+import { validatePackageRequest } from '../runtime/packages.mjs'
+import { environments, projectServices } from '../environments.mjs'
 import { readLimits } from '../runtime/limits.mjs'
-import { applyVolumes, composeName, locked, projectPattern, saveState, state } from '../snapshots/state.mjs'
+import { applyVolumes, composeName, journalFor, locked, projectPattern, saveState, state } from '../snapshots/state.mjs'
 
 const cwd = resolve(import.meta.dirname, '..')
 const boxPattern = /^[a-z][a-z0-9-]{0,30}$/
@@ -26,10 +31,9 @@ function assert(ok, message) {
   if (!ok) throw Error(message)
 }
 
-function selection(project, box) {
+function selection(project, box, graph = projectServices(project)) {
   assert(typeof project === 'string' && projectPattern.test(project), 'Некорректное имя проекта')
   assert(typeof box === 'string' && boxPattern.test(box), 'Некорректное имя окружения')
-  const graph = projectServices(project)
   const service = box + '-tools'
   const target = graph.services[service]?.build?.target
   const node = supported.get(target)
@@ -220,6 +224,15 @@ function aptDockerfile(base, action, packages) {
   return `FROM ${base}\nUSER 0:0\nRUN ${JSON.stringify(['/bin/sh', '-eu', '-c', run])}\nUSER 1000:1000\n`
 }
 
+async function deriveImage(L, basePin, image, action, selected, emit) {
+  await docker(['build', '--pull=false', '--no-cache', '--progress=plain', '--tag', image,
+    ...(action === 'remove' ? ['--network=none'] : []),
+    ...['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'FTP_PROXY'].flatMap(name =>
+      ['--build-arg', name + '=', '--build-arg', name.toLowerCase() + '=']), '-'], {
+    input:aptDockerfile(basePin, action, selected), seconds:L.packageBuildSeconds, log:emit,
+  })
+}
+
 async function healthCheck(scope, L, image, log) {
   const name = 'harness-package-health-' + randomUUID()
   await control(L, ['container', 'create', '--pull=never', '--name', name, '--init', '--network=none', '--read-only',
@@ -342,12 +355,7 @@ export async function buildPackage(project, request, report = console.log) {
         const next = action === 'install' ? [...installed, ...selected] : installed.filter(name => action !== 'remove' || !selected.includes(name))
         candidate = {image, packages:next, target:scope.target}
         emit('Сборка производного образа для ' + scope.box)
-        await docker(['build', '--pull=false', '--no-cache', '--progress=plain', '--tag', image,
-          ...(action === 'remove' ? ['--network=none'] : []),
-          ...['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'FTP_PROXY'].flatMap(name =>
-            ['--build-arg', name + '=', '--build-arg', name.toLowerCase() + '=']), '-'], {
-          input:aptDockerfile(basePin, action, selected), seconds:L.packageBuildSeconds, log:emit,
-        })
+        await deriveImage(L, basePin, image, action, selected, emit)
         candidate.id = await trustedImage(L, image, scope)
       }
       emit('Проверка образа в изолированном контейнере')
@@ -413,4 +421,127 @@ export async function buildPackage(project, request, report = console.log) {
     }
     return builderInfo(project, scope.box)
   })
+}
+
+
+// Called under the same project-state lock as snapshot restores and package decisions.
+export async function createEnvironment(project, input, checkRequest, emit = console.log) {
+  const L = readLimits()
+  const request = validatePackageRequest(input, L)
+  assert(request.action === 'create', 'Ожидалась заявка на окружение')
+  const {name, base, packages} = request
+  const old = state(project)
+  const table = environments(project)
+  const service = name + '-tools'
+  assert(!old.pending && !existsSync(journalFor(project)), 'Сначала завершите восстановление проекта')
+  assert(!Object.hasOwn(table,name) && !old.volumes[name] && !old.images[service] && !old.packageBuilder?.[service],
+    'Имя уже используется. Выберите другое имя окружения.')
+  const config = {target:base+'-worker'}
+  const additions = {...old.environments, [name]:config}
+  const next = {...table, [name]:config}
+  const prepare = (entries, additions) => {
+    const graph = projectServices(project,entries,additions)
+    applyVolumes(graph,project)
+    if (routingEnabled(project)) enableRouting(graph,entries)
+    const binds = mountsFor(project).harness
+    if (binds) graph.services.harness.volumes.push(...binds.volumes)
+    return graph
+  }
+  const graph = prepare(next,additions)
+  const previous = prepare(table)
+  const scope = selection(project,name,graph)
+  assert(scope.node && !graph.services[service].environment.BOX_PACKAGE_PROXY,
+    'Требуется встроенная основа без сетевых разрешений')
+  const compose = (plan, args, seconds=L.composeSeconds) => docker(
+    ['compose','-p',scope.group,'-f','compose.yaml','-f','-',...args],
+    {seconds, input:JSON.stringify(plan).replaceAll('$', () => '$$'), log:emit})
+  const up = (plan,...names) => compose(plan, ['up','-d','--no-deps','--no-build','--pull','never',
+    '--wait','--wait-timeout',String(L.composeSeconds),...names], L.composeSeconds+L.dockerInfoSeconds)
+  const harness = await container(scope,L,'harness')
+  const retry = message => { throw Object.assign(Error(message),{retryable:true}) }
+  if (!harness?.status.Running || harness.status.Paused) retry('Сначала запустите Harness')
+  const idle = async () => {
+    const current = await container(scope,L,'harness')
+    if (current?.id!==harness.id || current.status.StartedAt!==harness.status.StartedAt)
+      retry('Harness перезапущен во время сборки. Повторите подтверждение.')
+    const result = await control(L,['exec',harness.id,'node','--input-type=module','-e',
+      "import {control} from '/opt/box/jobs.mjs';console.log(JSON.stringify({jobs:await control('environment-state'),boxes:process.env.TOOL_BOXES}))"])
+    const {jobs,boxes} = JSON.parse(result)
+    if (boxes!==Object.keys(table).join(',')) retry('Сначала примените текущий список окружений')
+    if (jobs.pending!==0) retry('Есть активные задания. Дождитесь их завершения и подтвердите заявку ещё раз.')
+  }
+  await idle()
+  assert(!await container(scope,L,service), 'Контейнер с этим именем уже существует')
+  const volumes = await control(L,['volume','ls','--format','{{.Name}}','--filter','name=^'+scope.group+'_'+name+'-(rpc|work|preview)$'])
+  assert(!volumes,'Нашлись прежние тома. Выберите свободное имя окружения.')
+  const affected = base==='node' ? Object.keys(table).filter(b=>table[b].target==='browser-worker').map(b=>b+'-tools') : []
+  // Only attach the new mounts, retaining the current Harness and Chromium images.
+  for (const key of ['harness',...affected]) {
+    const running=await container(scope,L,key)
+    assert(running?.status.Running && !running.status.Paused,'Запустите службу '+key)
+    const tag=await control(L,['inspect','--format','{{.Config.Image}}',running.id])
+    assert(await control(L,['image','inspect','--format','{{.Id}}',tag])===running.image,
+      'Образ '+key+' изменился. Примените обновления перед созданием окружения.')
+    for (const plan of [graph,previous]) plan.services[key].image=tag
+  }
+  const gate='/tmp/.harness-environment-drain'
+  const lease={token:randomUUID(),until:0}
+  const stock=scope.group+'-'+service+':latest'
+  const pins=[]
+  let gated=false, workerStarted=false, switching=false, committed=false
+  try {
+    emit('Builder · '+name+' · '+config.target)
+    await compose(graph,['build',service],L.packageBuildSeconds)
+    const baseId=await trustedImage(L,stock,scope,true)
+    let candidate={id:baseId,image:stock,packages:[],target:scope.target}
+    const data={...old,environments:additions}
+    const entry={history:[{time:new Date().toISOString(),action:'create',box:name,packages,ok:true}]}
+    if (packages.length) {
+      const pin=scope.prefix+randomUUID()
+      const image=scope.prefix+randomUUID()
+      await control(L,['image','tag',baseId,pin])
+      pins.push(pin,image)
+      await deriveImage(L,pin,image,'install',packages,emit)
+      candidate={image,id:await trustedImage(L,image,scope),packages,target:scope.target}
+      entry.previous={image:pin,id:baseId,packages:[],target:scope.target}
+      entry.current=candidate
+      data.images={...old.images,[service]:image}
+      graph.services[service].image=image
+    }
+    data.packageBuilder={...old.packageBuilder,[service]:entry}
+    emit('Проверка образа до подключения к проекту')
+    await healthCheck(scope,L,candidate.image,emit)
+    await checkRequest()
+    assert(isDeepStrictEqual(table,environments(project)) && isDeepStrictEqual(old,state(project)),
+      'Настройки проекта изменились во время сборки')
+    lease.until=Date.now()+(6*L.composeSeconds+12*L.dockerInfoSeconds)*1000
+    await marker(L,harness.id,'node','set',gate,lease)
+    gated=true
+    await idle()
+    workerStarted=true
+    await up(graph,service)
+    const worker=await container(scope,L,service)
+    assert(worker?.image===candidate.id && worker.status.Health?.Status==='healthy','Ошибка запуска окружения')
+    checkService(scope,worker)
+    await checkRequest()
+    switching=true
+    if(affected.length) await up(graph,...affected)
+    await up(graph,'harness')
+    const inventory=JSON.parse(await control(L,['exec',scope.group+'-harness-1','envtool','boxes'],{seconds:L.catalogSeconds}))
+    assert(inventory.some(item=>item.box===name && !item.error),'Harness не увидел новое окружение')
+    saveState(project,data)
+    committed=true
+    emit('Окружение '+name+' готово. Переподключитесь к Harness и продолжите диалог.')
+  } catch(error) {
+    if(switching) {
+      emit('Возвращаю прежний состав служб')
+      if(affected.length) await up(previous,...affected)
+      await up(previous,'harness')
+    }
+    if(workerStarted) await compose(graph,['rm','--stop','--force',service]).catch(()=>{})
+    throw error
+  } finally {
+    if(gated) await marker(L,harness.id,'node','clear',gate,lease).catch(()=>{})
+    if(!committed) for(const tag of pins) await control(L,['image','rm',tag]).catch(()=>{})
+  }
 }

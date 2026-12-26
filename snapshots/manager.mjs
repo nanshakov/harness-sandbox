@@ -13,7 +13,7 @@ const engine = () => import('./docker.mjs')
 
 const log = (...args) => console.log(...args)
 const now = () => new Date().toISOString()
-const targets = () => ['harness', ...Object.keys(environments())]
+const targets = project => ['harness', ...Object.keys(environments(project))]
 const view = data => ({volumes:data.volumes, images:data.images, heads:data.heads})
 const docker = args => execFileSync('docker',args,{windowsHide:true,encoding:'utf8',timeout:readLimits().dockerInfoSeconds*1000}).trim()
 const current = (project, data, selection) => Object.fromEntries(selection.map(t =>
@@ -31,7 +31,7 @@ export function list(project) {
   const data = state(project)
   const path = storagePath()
   const {snapshotNameChars:nameChars, snapshotNoteChars:noteChars} = readLimits()
-  const base = {path, nameChars, noteChars, targets:targets(), policy:data.policy, heads:data.heads, canRollback:!!data.previous,
+  const base = {path, nameChars, noteChars, targets:targets(project), policy:data.policy, heads:data.heads, canRollback:!!data.previous,
     needsRecovery:existsSync(journalFor(project)), items:[], freeBytes:0, usedBytes:0}
   if (!path) return base
   try {
@@ -81,7 +81,7 @@ function policy(project, values) {
   return data.policy
 }
 function metadata(project, values, data) {
-  const table = environments()
+  const table = environments(project)
   toolServices(table)
   const available = ['harness',...Object.keys(table)]
   const selection = values.env === undefined ? available : values.env.split(',')
@@ -142,7 +142,7 @@ async function restore(source, root, m, values, clone) {
   const project = clone ? values.project : source
   ensure(project && projectPattern.test(project) && (!clone || source !== project), 'Укажите имя нового проекта')
   const name = composeName(project)
-  ensure(m.targets.every(t => targets().includes(t)), 'В конфигурации отсутствует одно из окружений снапшота')
+  ensure(m.targets.every(t => targets(source).includes(t)), 'В конфигурации отсутствует одно из окружений снапшота')
   if (clone) {
     const data = state(project)
     ensure(!Object.keys(data.volumes).length && !data.previous && !Object.hasOwn(read(configPath,{}),project),
@@ -170,7 +170,7 @@ async function restore(source, root, m, values, clone) {
   await assertStopped(name)
   const heads = {...data.heads}
   if (!clone) heads[m.scope] = m.id
-  const update = {...data, previous:clone ? null : view(data), pending:true, volumes:{...data.volumes,...volumes}, images, heads}
+  const update = {...data, ...(clone ? {environments:state(source).environments} : {}), previous:clone ? null : view(data), pending:true, volumes:{...data.volumes,...volumes}, images, heads}
   saveState(project,update)
   log(clone ? 'Клон подготовлен ·' : 'Выбраны восстановленные тома ·',project,'· Запустите проект через менеджер.')
 }

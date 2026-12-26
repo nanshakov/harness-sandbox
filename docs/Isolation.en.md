@@ -255,6 +255,14 @@ Treat a paired phone as an operator of the entire project. Only scan the QR on y
 
 Use `mobilePort` for the TCP port. `mobileConnections` bounds concurrent sockets and new upgrade attempts per `mobileHandshakeSeconds`. The latter also limits the initial connection. The [mobile integration test](../test/mobile.mjs) uses a disposable Harness and gateway and the plugin's own client library. It decodes the QR, tests a real session, disconnects, reconnects and revokes devices without starting a model. Run it with an explicit private IPv4 as described in the [operations guide](../GUIDE.ru.md). Check connectivity from a physical phone separately.
 
+### Request a worker from chat
+
+Ask “Use environment_create to request a worker named viz, based on python, with the Debian package graphviz for order diagrams. Report the request ID and stop.” In the project panel open **Программы → Harness → Запросы агента → Рассмотреть**. Review the project, name, base, purpose and packages. Reject the request or save your work and approve. If jobs are active, wait for them to finish and approve again.
+
+Builder uses one of `python`, `node`, `excel`, `office` or `media` and optional APT packages. It tests the image, attaches a private work volume and a Unix socket, then recreates Harness. Adding Node also reconnects Chromium for previews. Unsaved processes and open pages can be lost. Chats and volume data persist. Reopen Harness, re-enable mobile access if needed and ask “Check the ID with environment_packages, list environments and run dot -V in viz.”
+
+The project stores this worker locally. The shared `environments.json` stays unchanged. System policy can deny requests. Approval is always required. The request cannot specify a Dockerfile, image, host path or network access. Docker may use the network during the build. Runtime proxy access requires separate configuration.
+
 ### Workspaces and installation privileges
 
 The file manager acts with the host's Docker privileges. Limit writable Windows mounts to paths you intend to change. Named workspaces share a Harness and agent privileges. Short chats have independent histories and can share files. Skills in ZIP archives supply instructions, so review their contents. An agent's package requests can require approval, but a worker can run other code under its own UID. The host builds system packages into new images. Review the source and build steps before approval. Excel runs Python and headless Calc in a dedicated worker. Node.js can share a preview socket with Chromium without exposing a development port to the LAN.

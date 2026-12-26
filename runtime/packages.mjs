@@ -30,7 +30,23 @@ function packageSpec(manager, spec) {
   return { name, version: parsed[2] }
 }
 
+export const creationBases = ['python', 'node', 'excel', 'office', 'media']
+
+// This descriptor can only be scheduled. It is never executed by a worker.
 export function validatePackageRequest(data, limits = defaults) {
+  if (data?.action === 'create') {
+    const {name, base, purpose, packages = []} = data
+    if (data.box !== 'harness' || !creationBases.includes(base) ||
+        typeof name !== 'string' || !/^[a-z][a-z0-9-]{0,30}$/.test(name) ||
+        ['harness','gateway','list','search','info','history','logs','help','boxes','run','jobs','status','wait','retry','cancel','cleanup','browser','kali','constructor'].includes(name) ||
+        typeof purpose !== 'string' || !purpose.trim() || purpose.length > (limits.argKiB ?? 1)*1024 ||
+        /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(purpose) ||
+        Object.keys(data).some(k => !['action','box','name','base','purpose','packages'].includes(k)))
+      throw Error('Invalid environment name, base or purpose')
+    if (!Array.isArray(packages)) throw Error('Invalid package list')
+    if (packages.length) validatePackageRequest({action:'install',box:name,manager:'apt',packages},limits)
+    return {action:'create',box:'harness',name,base,purpose:purpose.trim(),packages:[...packages]}
+  }
   if (!data || typeof data !== 'object' || Array.isArray(data) ||
       Object.keys(data).some(key => !fields.includes(key)) || !actions.includes(data.action) ||
       !boxName(data.box) || (data.manager !== undefined && !managers.includes(data.manager))) {
@@ -434,6 +450,7 @@ async function view(context, request) {
 }
 
 export async function runPackages(data, root, overrides = {}) {
+  if (data?.action === 'create') throw Error('Owner approval in the host panel is required')
   const limits = { ...defaults, ...overrides }
   const request = validatePackageRequest(data, limits)
   const { action, box, manager, packages } = request

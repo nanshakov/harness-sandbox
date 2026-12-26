@@ -8,7 +8,7 @@ import { environments, toolServices } from './environments.mjs'
 import { validatePackageRequest } from './runtime/packages.mjs'
 import { decision } from './runtime/package-policy.mjs'
 import { policies } from './package-settings.mjs'
-import { builderInfo, buildPackage } from './builder/manager.mjs'
+import { builderInfo, buildPackage, createEnvironment } from './builder/manager.mjs'
 
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
 async function client(project,operation,data) {
@@ -25,7 +25,7 @@ async function client(project,operation,data) {
     throw Error(e.stderr?.trim().slice(0,512)||'Нет ответа от службы программ Harness')
   }
 }
-function policyFor(project,box,table=environments()){
+function policyFor(project,box,table=environments(project)){
   const rules=policies(project,table)
   if(typeof box!=='string'||!Object.hasOwn(rules,box)) throw Error('Нет такого окружения')
   return rules[box]
@@ -42,7 +42,7 @@ export function enableProfile(profile){
   return {enabled:true}
 }
 export async function packageInfo(project,box){
-  const table=environments()
+  const table=environments(project)
   const policy=policyFor(project,box,table)
   const builder=await builderInfo(project,box)
   const result={box,online:false,packages:[],history:[],requests:[],pendingBoxes:[],managers:[],builder,policy,
@@ -62,6 +62,7 @@ export async function packageInfo(project,box){
 export function operationArgs(action,data){
   if(data.confirm!==true)throw Error('Подтвердите действие')
   const payload={request:validatePackageRequest(data.request,readLimits()),snapshot:data.snapshot===true}
+  if(payload.request.action==='create' && (action!=='packageDecide'||payload.snapshot))throw Error('Создание доступно только по заявке')
   if(action==='packageDecide'){
     if(typeof data.id!=='string'||!/^[a-f0-9-]{36}$/.test(data.id)||typeof data.approve!=='boolean')throw Error('Проверьте запрос')
     Object.assign(payload,{id:data.id,approve:data.approve})
@@ -75,11 +76,28 @@ async function run(project,{id,approve,request:input,snapshot}){
   if(id){
     const row=(await client(project,'pending')).find(r=>r.id===id)
     if(!row||!isDeepStrictEqual(row.request,request))throw Error('Запрос изменён или уже обработан')
-    if(approve===false)return settle('rejected')
+    if(approve===false)return locked(()=>settle('rejected'))
     if(approve!==true)throw Error('Подтвердите действие')
   }
   const policy=policyFor(project,box)
   if(decision(request,policy)==='deny')throw Error('Действие запрещено правилами проекта')
+  if(action==='create'){
+    if(!id || approve!==true || snapshot)throw Error('Подтвердите запрос на создание окружения')
+    return locked(async()=>{
+      const pending=(await client(project,'pending')).find(r=>r.id===id)
+      if(!pending || !isDeepStrictEqual(pending.request,request))throw Error('Заявка изменилась')
+      try {
+        await createEnvironment(project,request,async()=>{
+          const row=(await client(project,'pending')).find(r=>r.id===id)
+          if(!row || !isDeepStrictEqual(row.request,request))throw Error('Заявка изменилась во время сборки')
+        })
+      } catch(e) {
+        if(!e.retryable)await settle('failed').catch(()=>{})
+        throw e
+      }
+      return settle('approved')
+    })
+  }
   const system=manager==='apt'&&!['list','refresh'].includes(action)
   if(system&&!(await builderInfo(project,box)).systemSupported)throw Error('APT недоступен для этого окружения')
   if(snapshot){

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { networkInterfaces } from 'node:os'
 import { networkPolicy } from './runtime/network.mjs'
+import { state } from './snapshots/state.mjs'
 import { policies } from './package-settings.mjs'
 
 export function readNetwork() {
@@ -10,9 +11,17 @@ export function readNetwork() {
   return networkPolicy(JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')))
 }
 
-export function environments() {
+export function environments(project) {
   const path = resolve(import.meta.dirname, process.env.BOX_ENVIRONMENTS || 'environments.json')
-  return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
+  const table = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
+  if (project) {
+    for (const [box, config] of Object.entries(state(project).environments ?? {})) {
+      if (Object.hasOwn(table, box) && table[box].target !== config.target)
+        throw Error('Конфликт имён окружений проекта и общей конфигурации · ' + box)
+      table[box] = config
+    }
+  }
+  return table
 }
 
 function resources(L, role, binary = 'node') {
@@ -140,7 +149,7 @@ export function toolServices(table, L = readLimits(), policy = readNetwork()) {
 
 // Only the host chooses which sockets each worker can see. A general
 // worker proxy never widens the global network policy.
-export function projectServices(project,table=environments()){
+export function projectServices(project,table=environments(project),added=state(project).environments??{}){
   const network=readNetwork()
   const graph=toolServices(table,readLimits(),network)
   graph.services.harness.environment.BOX_MOBILE = '1'
@@ -152,7 +161,7 @@ export function projectServices(project,table=environments()){
     if(policy.network){
       service.volumes.push('egress:/links/egress:ro')
       service.environment.BOX_PACKAGE_PROXY='/links/egress/proxy.sock'
-    }else if(table[box].target==='node-worker' &&
+    }else if(!Object.hasOwn(added,box) && table[box].target==='node-worker' &&
       (network.mode==='public'||network.domains.includes('registry.npmjs.org'))){
       const gateway=graph.services.gateway
       if(!graph.volumes.npm){
