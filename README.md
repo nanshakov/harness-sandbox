@@ -81,14 +81,23 @@ The project stores this worker locally. The shared `environments.json` stays unc
 
 ## How a job runs
 
-```text
-DSH Mobile · LAN ── /v1/lan ── gateway ── mobile.sock ┐
-Web · localhost ─────────────── gateway ── harness.sock ┴─ DeepSeek Harness
-                                                          ├─ tools/node
-                                                          ├─ tools/python
-                                                          ├─ tools/excel
-                                                          ├─ tools/kali
-                                                          └─ tools/browser
+```mermaid
+flowchart TB
+    accTitle: How clients reach Harness and its tools
+    accDescr: DSH Mobile uses a private network listener and a dedicated socket. The local browser uses the web socket. A single Harness connects to the five workers with a separate Unix socket and volume for each one.
+    phone["DSH Mobile · LAN"] -->|"WebSocket /v1/lan"| listener["Mobile listener on host"]
+    listener -->|"docker exec -i"| bridge["gateway · mobile bridge"]
+    web["Browser · localhost"] -->|"HTTP"| relay["gateway · web relay"]
+    bridge -->|"mobile.sock"| agent["DeepSeek Harness"]
+    relay -->|"harness.sock"| agent
+    agent --> links["One Unix socket and<br/>work volume per worker"]
+    links --> node["Node.js<br/>tools/node"]
+    links --> python["Python<br/>tools/python"]
+    links --> excel["Excel · Calc<br/>tools/excel"]
+    links --> kali["Kali Linux<br/>tools/kali"]
+    links --> browser["Chromium<br/>tools/browser"]
+    classDef control fill:#e6eefb,stroke:#5a78a8,color:#1f3656
+    class listener,bridge,relay,agent,links control
 ```
 
 | Environment | Typical work | Included tools |

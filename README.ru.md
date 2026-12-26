@@ -90,14 +90,23 @@ envtool --package '{"action":"create","box":"harness","name":"viz","base":"pytho
 
 ## Как выполняется задание
 
-```text
-DSH Mobile · LAN ── /v1/lan ── gateway ── mobile.sock ┐
-Web · localhost ─────────────── gateway ── harness.sock ┴─ DeepSeek Harness
-                                                          ├─ tools/node
-                                                          ├─ tools/python
-                                                          ├─ tools/excel
-                                                          ├─ tools/kali
-                                                          └─ tools/browser
+```mermaid
+flowchart TB
+    accTitle: Как клиенты подключаются к Harness и инструментам
+    accDescr: Телефон подключается через отдельный порт локальной сети и мобильный сокет. Браузер использует веб-сокет Harness. Для каждого из пяти окружений выделены собственный Unix-сокет и рабочий том.
+    phone["DSH Mobile · LAN"] -->|"WebSocket /v1/lan"| listener["Мобильный доступ на компьютере"]
+    listener -->|"docker exec -i"| bridge["gateway · мобильный канал"]
+    web["Браузер · localhost"] -->|"HTTP"| relay["gateway · веб-доступ"]
+    bridge -->|"mobile.sock"| agent["DeepSeek Harness"]
+    relay -->|"harness.sock"| agent
+    agent --> links["Отдельный Unix-сокет<br/>и рабочий том на окружение"]
+    links --> node["Node.js<br/>tools/node"]
+    links --> python["Python<br/>tools/python"]
+    links --> excel["Excel · Calc<br/>tools/excel"]
+    links --> kali["Kali Linux<br/>tools/kali"]
+    links --> browser["Chromium<br/>tools/browser"]
+    classDef control fill:#e6eefb,stroke:#5a78a8,color:#1f3656
+    class listener,bridge,relay,agent,links control
 ```
 
 | Окружение | Для чего использовать | Примеры инструментов |

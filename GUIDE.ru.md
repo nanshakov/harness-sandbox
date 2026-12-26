@@ -24,14 +24,21 @@
 
 ## Веб-панель управления
 
-```text
-Браузер пользователя
-    │  HTTP на 127.0.0.1 · ключ сеанса
-    ▼
-Node.js на компьютере · panel/server.mjs
-    ├── panel/actions.mjs → manager.mjs → Docker Compose → проект
-    ├── test/*.mjs → проверки без генерации
-    └── Windows → локальные сценарии PowerShell и WSL
+```mermaid
+flowchart TB
+    accTitle: Как веб-панель выполняет команды
+    accDescr: Браузер отправляет локальному серверу запрос с ключом сеанса. Сервер проверяет запрос и выбирает действие. Управление проектом идёт через Docker Compose, проверки запускаются отдельно, а настройки Windows применяются сценариями PowerShell.
+    browser["Браузер пользователя"] -->|"HTTP · 127.0.0.1<br/>Ключ сеанса"| server["Локальный сервер Node.js<br/>panel/server.mjs"]
+    server -->|"Проверка запроса"| actions["Выбор действия<br/>panel/actions.mjs"]
+    actions -->|"Проект"| manager["manager.mjs"]
+    actions -->|"Проверки"| tests["Тесты без генерации<br/>test/*.mjs"]
+    actions -->|"Только Windows"| scripts["Сценарии PowerShell"]
+    manager -->|"Docker Compose"| project["Контейнеры проекта"]
+    scripts --> windows["Настройки WSL"]
+    classDef control fill:#e6eefb,stroke:#5a78a8,color:#1f3656
+    classDef host fill:#f9efdd,stroke:#aa793d,color:#4d3619
+    class server,actions,manager control
+    class scripts,windows host
 ```
 
 Браузер отображает состояние и отправляет действия. Отдельный локальный процесс Node.js запускает менеджер с фиксированными аргументами без системной оболочки. Он работает от имени текущего пользователя, отдельно от контейнеров. Панель доступна даже при остановленном проекте. Обычный HTML-файл, открытый с диска, сам по себе выполнить PowerShell или Docker не может. [Локальный сервер](panel/server.mjs) и [менеджер](manager.mjs) входят в поставку.
@@ -155,22 +162,28 @@ node test/mobile.mjs 192.168.1.10
 
 ## Как устроен проект
 
-```text
-Windows       Браузер                          Strata
-                 │                         127.0.0.1:8091
-Docker           └─────────── gateway ───────────┘
-                                │
-                   веб-сокет и сокет модели
-                                │
-                     Harness · один чат ── сокет и том ── browser-tools → gateway
-                  /home/node/workspace
-           ┌────────────────────┼────────────────────┐
-       tools/node           tools/kali          tools/python
-        том + сокет          том + сокет          том + сокет
-           │                    │                    │
-    node-tools · /work    kali-tools · /work   python-tools · /work
-                                                     │
-                                           сокет PyPI → gateway
+```mermaid
+flowchart TB
+    accTitle: Один Harness и пять окружений проекта
+    accDescr: Браузер и сервер модели связаны с Harness через разные сокеты контейнера gateway. Для каждого окружения Harness подключает отдельный сокет команд и рабочий том. Node.js, Kali Linux, Python, Excel и Chromium видят свои файлы в /work.
+    web["Браузер на компьютере"] -->|"Локальный HTTP"| gateway["Шлюз проекта · gateway"]
+    gateway -->|"harness.sock"| agent["DeepSeek Harness<br/>/home/node/workspace"]
+    agent -->|"strata.sock"| gateway
+    gateway -->|"Порт 8091"| model["Strata на компьютере"]
+    agent --> links["Отдельный Unix-сокет<br/>и рабочий том /work"]
+    links -->|"tools/node"| node["Node.js<br/>node-tools"]
+    links -->|"tools/kali"| kali["Kali Linux<br/>kali-tools"]
+    links -->|"tools/python"| python["Python 3.11<br/>python-tools"]
+    links -->|"tools/excel"| excel["Excel · Calc<br/>excel-tools"]
+    links -->|"tools/browser"| browser["Chromium<br/>browser-tools"]
+    node -.-> npm["npm через gateway<br/>если разрешено"]
+    python -.-> pip["PyPI через gateway<br/>если разрешено"]
+    excel -.-> pip
+    browser -.-> https["HTTPS через gateway<br/>по правилам сети"]
+    classDef control fill:#e6eefb,stroke:#5a78a8,color:#1f3656
+    classDef external fill:#f9efdd,stroke:#aa793d,color:#4d3619
+    class gateway,agent,links control
+    class model,npm,pip,https external
 ```
 
 Excel · Calc подключается так же, как Python, со своим томом `tools/excel`, сокетом команд и при включённом PyPI сокетом к шлюзу.
@@ -513,12 +526,24 @@ Use the Python worker for Python, the Node worker for Node.js and the matching w
 
 ![В разделе «Браузер» можно открыть страницу в Chromium или проверить приложение Node.js из выбранной рабочей области.](docs/screenshots/browser.png)
 
-```text
-Harness ── Unix RPC ── browser-tools ── Playwright ── Chromium
-    └── tools/browser ↔ /work                            │
-Windows ── docker exec -i ── приватный сокет       локальный CONNECT
-                              в /tmp                     │
-                                         Unix egress → gateway → HTTPS
+```mermaid
+flowchart TB
+    accTitle: Управление Chromium, файлы и выход в сеть
+    accDescr: Harness посылает команды через Unix RPC и получает файлы через рабочий том. Владелец передаёт cookies в приватный сокет /tmp/browser-admin.sock через docker exec. Playwright управляет Chromium. Внешние запросы проходят через локальный прокси и проверку правил на шлюзе.
+    agent["Harness"] -->|"Unix RPC · rpc.sock"| service["Служба<br/>browser-tools"]
+    agent ---|"tools/browser"| files[("Рабочий том")]
+    files ---|"/work"| service
+    owner["Владелец · панель или CLI"] -->|"Cookies<br/>docker exec -i"| admin["Приватный сокет<br/>browser-admin.sock"]
+    admin -->|"Загрузка или очистка"| service
+    service -->|"Playwright"| chromium["Chromium"]
+    chromium -->|"CONNECT · порт 443"| proxy["Локальный прокси<br/>в browser-tools"]
+    proxy -->|"/links/egress/proxy.sock"| gateway{"gateway<br/>Доступ разрешён?"}
+    gateway -->|"Да"| site["Сайт по HTTPS"]
+    gateway -->|"Нет"| blocked["Запрос отклонён"]
+    classDef control fill:#e6eefb,stroke:#5a78a8,color:#1f3656
+    classDef private fill:#f9efdd,stroke:#aa793d,color:#4d3619
+    class service,proxy,gateway control
+    class admin,blocked private
 ```
 
 Команды ниже выполняются в Bash Harness. Из PowerShell замените `envtool` на `node manager.mjs tool`. Результат возвращается в поле `stdout`. При длинной странице смотрите `stdoutPath`. Если объём превышает `browserChars`, повторите `snapshot` или `text` со смещением в символах.
