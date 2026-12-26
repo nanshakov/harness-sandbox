@@ -1,3 +1,5 @@
+import { packageInfo, operationArgs, enableProfile } from '../package-manager.mjs'
+import { savePolicy } from '../package-settings.mjs'
 import { cleanupProject } from './cleanup.mjs'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -10,6 +12,7 @@ import { networkPolicy } from '../runtime/network.mjs'
 import { configPath, validateMounts } from '../workspace.mjs'
 import { localProjects } from '../snapshots/state.mjs'
 import { list as snapshotList } from '../snapshots/manager.mjs'
+import { routingEnabled, routingPath, setRouting } from '../routing.mjs'
 
 const cwd = resolve(import.meta.dirname,'..')
 const windows = process.platform === 'win32'
@@ -23,13 +26,13 @@ const files = new Map([
 ])
 const cookiePath = resolve(cwd,process.env.BOX_COOKIE_FILE || 'browser-cookies.local.json')
 export const operations = new Map()
-const tests = ['config','network','prompt','workspace','harness','smoke','python','jobs','browser','browser-cookies','android','panel','cleanup','harness-online','python-online']
+const tests = ['config','network','prompt','workspace','harness','smoke','python','excel','jobs','browser','browser-cookies','web-app','android','panel','files','cleanup','harness-online','python-online']
 const snapshotCommands = new Map([
   ['snapshotStorage','storage'], ['snapshotCreate','create'], ['snapshotRestore','restore'], ['snapshotClone','clone'],
   ['snapshotDelete','delete'], ['snapshotProtect','protect'], ['snapshotExport','export'], ['snapshotImport','import'],
   ['snapshotPolicy','policy'], ['snapshotPrune','prune'], ['snapshotRollback','rollback'], ['snapshotRecover','recover'],
 ])
-const sensitive = ['stop','start','build','clear-cache','apply-wsl','model','cancel','retry','cookieLoad','cookieClear','import','run','test','shutdown',...snapshotCommands.keys()]
+const sensitive = ['packageRun','packageDecide','packageProfile','packagePolicy','stop','start','build','clear-cache','apply-wsl','model','cancel','retry','cookieLoad','cookieClear','import','run','test','shutdown',...snapshotCommands.keys()]
 const lifecycle = ['stop','start','build','visit','model','clear-cache','apply-wsl','docker']
 const reserved = ['cancel','retry','logs']
 const projectPattern = /^[a-z0-9][a-z0-9-]{0,31}$/
@@ -63,11 +66,11 @@ async function overview(project) {
   const model = manager(project,'health').catch(()=>'unknown')
   let rows = [], engine = true, error
   try {
-    const result = await docker(project,'ps','-a','--filter','label=com.docker.compose.project','--format','{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}|{{.Names}}|{{.Image}}')
+    const result = await docker(project,'ps','-a','--filter','label=com.docker.compose.project','--format','{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}|{{.Names}}|{{.Image}}|{{.Label "io.harness.worker-routing"}}')
     for (const line of result.split(/\r?\n/)) {
-      const [group,service,state,status,container,image] = line.split('|')
+      const [group,service,state,status,container,image,routing] = line.split('|')
       if (group.startsWith(prefix+'-') && projectPattern.test(group.slice(prefix.length+1))) projects.add(group.slice(prefix.length+1))
-      if (group===name(project) && service) rows.push({service,state,status,container,image})
+      if (group===name(project) && service) rows.push({service,state,status,container,image,routing})
     }
   } catch(e) {engine=false; error=e.message}
   const up = rows.some(r=>r.service==='harness' && r.state==='running')
@@ -78,6 +81,7 @@ async function overview(project) {
 }
 
 function config(project,key) {
+  if(key==='routing') return {value:routingEnabled(project),stamp:statSync(routingPath(project),{throwIfNoEntry:false})?.mtimeMs ?? 0}
   ensure(files.has(key))
   const path = files.get(key)
   const value = key==='workspace' && !existsSync(path) ? {} : json(path)
@@ -86,6 +90,10 @@ function config(project,key) {
 function save(project,{key,value,stamp}) {
   const current = config(project,key)
   ensure(current.stamp===stamp,'Файл изменён в другом окне. Откройте настройки заново.')
+  if(key==='routing'){
+    setRouting(project,value)
+    return config(project,key)
+  }
   const path = files.get(key)
   if (key==='network') networkPolicy(value)
   if (key==='environments') toolServices(value)
@@ -158,6 +166,7 @@ function snapshotArguments(project,command,data) {
 }
 
 function argumentsFor(project,action,data) {
+  if(['packageRun','packageDecide'].includes(action))return operationArgs(action,data)
   if (snapshotCommands.has(action)) {
     const command = snapshotCommands.get(action)
     return ['snapshot',command,...snapshotArguments(project,command,data)]
@@ -169,7 +178,7 @@ function argumentsFor(project,action,data) {
   }
   if (['model','clear-cache','apply-wsl'].includes(action)) ensure(windows,'Только для Windows')
   if (['docker','start','visit','stop','model','clear-cache','apply-wsl','status','config','mounts'].includes(action)) return [action]
-  if (action==='build') return data.box ? ['build',box()] : ['build']
+  if (action==='build') return data.box ? ['build',data.box==='harness'?'harness':box()] : ['build']
   if (action==='import') {
     const path = string(data.path).trim().replace(/^"(.*)"$/,'$1')
     ensure(isAbsolute(path),'Введите абсолютный путь к файлу или папке')
@@ -185,16 +194,20 @@ function argumentsFor(project,action,data) {
   if (action==='search') return ['tool',...(data.query ? ['search',box(),string(data.query)] : ['list',box()])]
   if (action==='browserAction') {
     ensure(environments().browser?.target==='browser-worker','Нет окружения Chromium')
-    ensure(['open','snapshot','text','screenshot','console','network','reset'].includes(data.command))
+    ensure(['open','app','snapshot','text','screenshot','console','network','reset'].includes(data.command))
     ensure(Array.isArray(data.args) && data.args.length<=2 && data.args.every(v=>typeof v==='string' && !v.includes('\0')))
-    return ['tool','browser',data.command,'--',...data.args]
+    if(data.command==='app'){
+      const [source,path='/']=data.args
+      ensure(environments()[source]?.target==='node-worker'&&path.startsWith('/')&&!path.startsWith('//')&&!path.includes('\\'),'Выберите Node.js и путь внутри приложения')
+    }
+    return ['tool',...jobScope(data),'browser',data.command,'--',...data.args]
   }
   if (action==='run') {
     const cmd = string(data.command)
     ensure(/^[a-zA-Z0-9_+][a-zA-Z0-9_.+-]{0,254}$/.test(cmd),'Укажите одно имя команды')
     ensure(Array.isArray(data.args) && data.args.every(v=>typeof v==='string' && !v.includes('\0')),'Аргументы должны быть массивом строк')
     ensure(data.timeout==='' || /^\d+$/.test(string(data.timeout)))
-    return ['tool','run','--background',...(data.timeout==='' ? [] : ['--timeout',data.timeout]),box(),cmd,'--',...data.args]
+    return ['tool',...jobScope(data),'run','--background',...(data.timeout==='' ? [] : ['--timeout',data.timeout]),box(),cmd,'--',...data.args]
   }
   if (['stdout','stderr'].includes(action)) {
     ensure(/^[a-f0-9-]{36}$/.test(string(data.id)))
@@ -214,6 +227,8 @@ function argumentsFor(project,action,data) {
 function begin(project,action,data) {
   const L=readLimits()
   const active = [...operations.values()].filter(r=>r.code===null)
+  if (['packageRun','packageDecide'].includes(action))
+    ensure(!active.some(r=>r.project===project&&['packageRun','packageDecide'].includes(r.action)),'Дождитесь завершения операции с программами')
   ensure(active.length<L.panelParallel,'Дождитесь завершения текущей операции')
   if (lifecycle.includes(action)) ensure(!active.some(r=>lifecycle.includes(r.action) &&
     (r.project===project || ['model','clear-cache','apply-wsl','docker'].includes(action))),'Уже выполняется управление службами')
@@ -245,10 +260,33 @@ function begin(project,action,data) {
   return {id:op.id}
 }
 
-export async function dispatch({project,action,...data},stop) {
+function jobScope(data){
+  const flags=[]
+  if(data.space==='') flags.push('--space','.')
+  if(data.space){
+    ensure(/^[a-z0-9][a-z0-9-]{0,47}$/.test(string(data.space)))
+    flags.push('--space',data.space)
+  }
+  if(data.sessionId){
+    ensure(/^[a-zA-Z0-9_-]{1,128}$/.test(string(data.sessionId)))
+    flags.push('--session',data.sessionId)
+  }
+  return flags
+}
+
+export async function dispatch({project,action,...data},stop,mobile) {
   ensure(projectPattern.test(string(project)),'В имени проекта допустимы a-z, 0-9 и дефис, до 32 символов')
   if (sensitive.includes(action)) ensure(data.confirm===true,'Подтвердите действие')
   switch(action) {
+    case 'mobile': return mobile.handle(project,name(project),data)
+    case 'spaces': {
+      ensure(data.input && ['list','create','chat','profile','skill','version','revoke','inspect','inbox'].includes(data.input.action))
+      if(!['list','inspect'].includes(data.input.action))ensure(data.confirm===true,'Подтвердите действие')
+      return (await import('../spaces.mjs')).spaceAction(project,data.input)
+    }
+    case 'packageInfo': return packageInfo(project,data.box)
+    case 'packageProfile': return enableProfile(data.profile)
+    case 'packagePolicy': return savePolicy(project,environments(),data.box,data.policy)
     case 'cleanup': {
       if (data.apply) ensure(data.confirm===true && typeof data.before==='string','Сначала проверьте список и подтвердите удаление')
       return cleanupProject(project,data,operations,(...args)=>
@@ -265,8 +303,8 @@ export async function dispatch({project,action,...data},stop) {
     }
     case 'snapshotList': return snapshotList(project)
     case 'snapshotPrunePreview': return JSON.parse(await manager(project,'snapshot','prune'))
-    case 'jobs': return JSON.parse(await tool(project,'jobs'))
-    case 'history': return parseLines(await tool(project,'history'))
+    case 'jobs': return JSON.parse(await tool(project,...jobScope(data),'jobs'))
+    case 'history': return parseLines(await tool(project,...jobScope(data),'history'))
     case 'settings': return config(project,data.key)
     case 'save': return save(project,data)
     case 'blocks': {

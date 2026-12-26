@@ -48,6 +48,7 @@ export function request(peer, path, job, onRecord) {
       headers: job ? {
         'content-length': job.size,
         'x-envtool-file': job.file ? '1' : '0',
+        ...(job.space ? {'x-envtool-space': job.space} : {}),
         'x-envtool-argv': Buffer.from(JSON.stringify(job.args)).toString('base64url'),
         ...(job.timeout !== undefined ? { 'x-envtool-timeout': job.timeout } : {}),
       } : {},

@@ -1,6 +1,11 @@
 // A panel left open across an update may still serve the old API and route table.
 // Keep its other views and in-memory operation log accessible until it is restarted.
 const {snapshotPanel,snapshotActions}=await import('/snapshot-ui.js').catch(()=>({}))
+const {mobilePanel}=await import('/mobile-ui.js').catch(()=>({}))
+const {spacePanel}=await import('/spaces-ui.js').catch(()=>({}))
+let fileStart,jobFilter={}
+const {filePanel}=await import('/files-ui.js').catch(()=>({}))
+const {packagePanel,packageActions}=await import('/packages-ui.js').catch(()=>({}))
 
 const $ = s=>document.querySelector(s)
 const rail=$('#rail'), page=$('#page'), topbar=$('#top'), modal=$('#modal')
@@ -15,13 +20,14 @@ const hint=text=>'<p class="hint">'+esc(text)+'</p>'
 const section=(label,action='',count='')=>'<div class="section"><h2>'+esc(label)+(count!==''?'<span class="count">'+esc(count)+'</span>':'')+'</h2>'+action+'</div>'
 const date=t=>new Date(t).toLocaleString('ru-RU',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})
 const pretty=obj=>JSON.stringify(obj,null,2)
-const titles={node:'Node.js',kali:'Kali Linux',python:'Python 3.11',browser:'Chromium'}
+const titles={node:'Node.js',kali:'Kali Linux',python:'Python 3.11',browser:'Chromium',excel:'Excel · Calc',office:'Office',media:'Media'}
+const environmentIcons={node:'brand-node',kali:'brand-kali',python:'brand-python',browser:'brand-browser',excel:'file-text',office:'files',media:'monitor'}
 const label=k=>Object.hasOwn(titles,k)?titles[k]:k
 const menu={
- home:['Обзор','layout-dashboard'],env:['Окружения','boxes'],jobs:['Задания','list-checks'],history:['Журнал вызовов','history'],files:['Файлы и папки','folders'],browser:['Браузер','globe'],snapshots:['Снапшоты','database'],
+ home:['Обзор','layout-dashboard'],spaces:['Рабочие области','layers'],env:['Окружения','boxes'],programs:['Программы','package'],jobs:['Задания','list-checks'],history:['Журнал вызовов','history'],files:['Файлы и папки','folders'],browser:['Браузер','globe'],mobile:['Мобильный доступ','smartphone'],snapshots:['Снапшоты','database'],
  checks:['Диагностика','stethoscope'],ops:['Операции','activity'],settings:['Настройки','settings-2']}
 const actions={visit:'Открыть Harness',start:'Запуск проекта',stop:'Остановка проекта',build:'Сборка образов',model:'Запуск модели',docker:'Запуск Docker','clear-cache':'Сброс кэша WSL','apply-wsl':'Применить лимиты WSL',import:'Импорт',cookieLoad:'Загрузка cookies',cookieEdit:'Редактор cookies',cookieClear:'Удаление сессии из памяти',logs:'Результат вызова',retry:'Повтор задания',cancel:'Отмена задания',jobStatus:'Состояние задания',config:'Конфигурация Compose',status:'Состояние Docker',mounts:'Подключения',run:'Запуск задания',test:'Проверка',shutdown:'Выключение панели',packages:'Пакеты Kali',search:'Каталог команд'}
-const prompts={stop:'Запущенные процессы прервутся. Рабочие тома сохранятся.',start:'Docker применит текущие настройки. При пересоздании контейнера его задания прервутся.',build:'Сборка может скачать пакеты и занять время. После неё примените изменения.',model:'Запустить локальную модель через PowerShell? Потребуется видеопамять.', 'clear-cache':'Сброс затронет кэш всех проектов WSL. Docker и WSL продолжат работать.', 'apply-wsl':'Обновить общий файл .wslconfig? Лимиты вступят в силу при следующем полном запуске WSL.',retry:'Команда повторится с текущими файлами и может снова изменить данные.',cancel:'Остановить выполнение этого задания?',cookieClear:'Закрыть вкладку и отозвать все блоки из памяти браузера? Исходный файл останется.',cookieLoad:'Все диалоги проекта смогут действовать от вашего имени. Открытая вкладка закроется.',shutdown:'Выключится только панель управления. Контейнеры и их задания продолжат работу.'}
+const prompts={stop:'Запущенные процессы прервутся. Рабочие тома сохранятся.',start:'Docker применит текущие настройки. При пересоздании контейнера его задания прервутся.',build:'Сборка может скачать пакеты и занять время. После неё примените изменения.',model:'Запустить локальную модель через PowerShell? Потребуется видеопамять.', 'clear-cache':'Сброс затронет кэш всех проектов WSL. Docker и WSL продолжат работать.', 'apply-wsl':'Обновить общий файл .wslconfig? Лимиты вступят в силу при следующем полном запуске WSL.',retry:'Команда повторится с текущими файлами и может снова изменить данные.',cancel:'Остановить выполнение этого задания?',cookieClear:'Закрыть вкладку и отозвать все блоки из памяти браузера? Исходный файл останется.',cookieLoad:'Все диалоги проекта смогут действовать от вашего имени. Открытая вкладка закроется.',shutdown:'Выключатся панель управления и мобильный доступ. Контейнеры и их задания продолжат работу.'}
 if(location.hash.length>1){
  sessionStorage.setItem('panelKey',location.hash.slice(1))
  history.replaceState(null,'',location.pathname)
@@ -65,9 +71,9 @@ function chrome(){
  const nav=keys=>'<nav>'+keys.map(k=>btn(menu[k][0],'go',menu[k][1],view===k?'active':'',k)).join('')+'</nav>'
  rail.innerHTML='<div class="brand"><div class="mark">'+ico('layers')+'</div><span>Harness <b>Sandbox</b></span></div>'+
  '<button class="project" data-do="project">'+ico('box')+'<span><small>Проект</small><b>'+esc(project)+'</b></span>'+ico('chevrons-up-down')+'</button>'+
- '<div class="group">Проект</div>'+nav(['home','env','jobs','history','files','browser','snapshots'])+
+ '<div class="group">Проект</div>'+nav(['home','spaces','env','programs','jobs','history','files','browser','mobile','snapshots'])+
  '<div class="group">Система</div>'+nav(['checks','ops','settings'])+
- '<div class="sidefoot"><a href="/Guide.html" target="_blank" rel="noopener">'+ico('book-open')+'Руководство</a><a href="/Roadmap.html" target="_blank" rel="noopener">'+ico('route')+'Планы развития</a>'+
+ '<div class="sidefoot"><a href="/Guide.html" target="_blank" rel="noopener">'+ico('book-open')+'Руководство</a><a href="/Excel.html" target="_blank" rel="noopener">'+ico('file-text')+'Excel и Calc</a><a href="/Roadmap.html" target="_blank" rel="noopener">'+ico('route')+'Планы развития</a>'+
  '<div class="engine">'+ico('brand-docker')+'<span><b>Docker</b><small>'+(state.engine?'Подключён':'Нет соединения')+'</small></span>'+ib('Выключить панель','shutdown','power')+'</div></div>'
  topbar.innerHTML=ib('Меню','menu','menu','','mobile')+'<h1 class="grow">'+(view==='home'?'Обзор проекта':menu[view][0])+'</h1><span class="muted last">Обновлено в '+new Date(state.fetched).toLocaleTimeString('ru-RU')+'</span>'+ib('Обновить','refresh','refresh-cw')+(state.up?btn('Открыть Harness','visit','arrow-up-right','primary'):view==='home'?'':btn('Запустить','start','play','primary'))
 }
@@ -83,7 +89,7 @@ function envTable(){
  (state.boxes.map(b=>{
  const r=state.rows.find(s=>s.service===b.box+'-tools')
  const known=Object.hasOwn(titles,b.box)
- return '<button class="listrow envrow" data-do="env" data-val="'+esc(b.box)+'"><span class="identity"><span class="logo '+(known?b.box:'')+'">'+ico(known?'brand-'+b.box:'box')+'</span>'+esc(label(b.box))+'</span>'+(b.error?tag('Нет ответа','fail'):rowState(r))+'<span>'+esc(b.count??'—')+'</span><code>tools/'+esc(b.box)+'/</code>'+ico('chevron-right')+'</button>'
+ return '<button class="listrow envrow" data-do="env" data-val="'+esc(b.box)+'"><span class="identity"><span class="logo '+(known?b.box:'')+'">'+ico(environmentIcons[b.box]||'box')+'</span>'+esc(label(b.box))+'</span>'+(b.error?tag('Нет ответа','fail'):rowState(r))+'<span>'+esc(b.count??'—')+'</span><code>tools/'+esc(b.box)+'/</code>'+ico('chevron-right')+'</button>'
  }).join('')||blank('Окружения не подключены'))+'</div>'
 }
 function model(){
@@ -108,7 +114,7 @@ const cleanupInfo={
  operations:'Стирается история завершённых действий в памяти веб-панели. Файлы в Docker останутся на месте.',
  all:'Будут удалены завершённые задания, журнал вызовов с выводом и история операций панели. Удалённые задания нельзя будет повторить по ID.'
 }
-const cleanupBtn=scope=>btn('Очистить','cleanup','trash-2','clean',scope)
+const cleanupBtn=scope=>jobFilter.title&&['jobs','history'].includes(view)?'':btn('Очистить','cleanup','trash-2','clean',scope)
 function bytes(value){
  const units=['Б','КиБ','МиБ','ГиБ','ТиБ']
  let i=0
@@ -175,12 +181,12 @@ function jobTable(rows,historical=false,ops=false){
  (rows.map(r=>{
  const code=ops?r.code:r.exitCode
  const status=r.state??(code===null?'running':code===0?'success':'failed')
- const cmd=ops?actions[r.action]:r.tool
+ const cmd=ops?actions[r.action]:[r.tool,r.space,r.sessionId?.replace(/^session-/,'').slice(0,8)].filter(Boolean).join(' · ')
  return '<button class="listrow jobrow" data-do="'+(ops?'op':historical?'logs':'job')+'" data-val="'+esc(r.id)+'"><span class="identity">'+ico(ops?'activity':'square-terminal')+esc(cmd)+'</span><span>'+esc(ops?r.project:label(r.box))+'</span>'+tag(...(states[status]||['Неизвестно','bad']))+'<span class="muted">'+date(r.startedAt||r.submittedAt||r.started)+'</span>'+ico('chevron-right')+'</button>'
  }).join('')||blank('Пока нет записей'))
 }
 function environmentsPage(){
- return '<div class="row">'+btn('Найти пакет Kali','packages','package-search')+btn('Настроить окружения','configEnv','settings-2')+btn('Собрать всё','build','package')+btn('Применить к проекту','start','refresh-cw')+'</div>'+
+ return '<div class="row">'+btn('Программы','go','package','','programs')+btn('Найти пакет Kali','packages','package-search')+btn('Настроить окружения','configEnv','settings-2')+btn('Собрать всё','build','package')+btn('Применить к проекту','start','refresh-cw')+'</div>'+
  section('Подключённые окружения')+envTable()+section('Службы Docker',btn('Состояние','status','activity','subtle'))+services()
 }
 function services(){
@@ -190,7 +196,7 @@ const jobActions=()=>'<div class="row">'+btn('Новое задание','newJob
 function jobForm(box,cmd=''){
  if(box)selected=box
  if(!state.boxes.length)throw Error('Сначала подключите окружение')
- dialog('Фоновое задание','<label class="field">Окружение<select id="which">'+envOptions()+'</select></label><label class="field">Команда<input id="cmd" value="'+esc(cmd)+'" placeholder="python"></label><label class="field">Аргументы в формате JSON<textarea id="args" rows="2">[]</textarea></label>'+hint('Например, ["-u", "analysis.py"]. Для браузера используйте open и ["https://example.com"]. Не передавайте секреты в аргументах.')+'<label class="field">Таймаут в секундах<input id="timeout" type="number" min="0" placeholder="По умолчанию"></label><div class="actions">'+btn('Запустить в контейнере','submitJob','play','primary')+'</div>')
+ dialog('Фоновое задание',(view==='jobs'&&jobFilter.title?hint(jobFilter.title):'')+'<label class="field">Окружение<select id="which">'+envOptions()+'</select></label><label class="field">Команда<input id="cmd" value="'+esc(cmd)+'" placeholder="python"></label><label class="field">Аргументы в формате JSON<textarea id="args" rows="2">[]</textarea></label>'+hint('Например, ["-u", "analysis.py"]. Для браузера используйте open и ["https://example.com"]. Не передавайте секреты в аргументах.')+'<label class="field">Таймаут в секундах<input id="timeout" type="number" min="0" placeholder="По умолчанию"></label><div class="actions">'+btn('Запустить в контейнере','submitJob','play','primary')+'</div>')
 }
 async function jobDetails(id){
  const row=await api('jobs').then(rows=>rows.find(r=>r.id===id))||historyRows.find(r=>r.id===id)
@@ -198,13 +204,13 @@ async function jobDetails(id){
  const active=row&&['queued','running','cancelling'].includes(row.state)
  dialog('Задание · '+(row?.tool||'ID'),'<p class="hint"><code>'+esc(id)+'</code></p>'+(row?'<pre>'+esc(pretty(row))+'</pre>':'')+'<div class="actions">'+btn('Состояние','jobStatus','activity','',id)+btn( 'Сводка','logs','logs','',id)+btn('stdout','stdout','terminal','',id)+btn('stderr','stderr','terminal','',id)+(active?btn('Отменить','cancel','square','danger',id):btn('Повторить','retry','rotate-cw','',id)+btn('Удалить','deleteJob','trash-2','clean',id))+'</div>',true)
 }
-const tests={config:'Схема контейнеров',network:'Правила сети',prompt:'Системные инструкции',workspace:'Подключение папок',harness:'Сборка в Harness',smoke:'Команды Node.js и Kali',python:'Python и venv',jobs:'Фоновые задания',browser:'Формы и загрузки Chromium','browser-cookies':'Cookies в тестовом контейнере',android:'Сборка учебного APK',panel:'Веб-панель и её API',cleanup:'Очистка на тестовых данных','harness-online':'Интернет · GitHub и npm','python-online':'Интернет · PyPI'}
+const tests={config:'Схема контейнеров',network:'Правила сети',prompt:'Системные инструкции',workspace:'Подключение папок',harness:'Сборка в Harness',smoke:'Команды Node.js и Kali',python:'Python и venv',excel:'Excel · пересчёт XLSX и PDF',jobs:'Фоновые задания',browser:'Формы и загрузки Chromium','browser-cookies':'Cookies в тестовом контейнере','web-app':'React, Vitest, API и Chromium на временных томах',android:'Сборка учебного APK',panel:'Веб-панель и её API',files:'Файловый менеджер на временных томах',cleanup:'Очистка на тестовых данных','harness-online':'Интернет · GitHub и npm','python-online':'Интернет · PyPI'}
 function checks(){
  return '<div class="row">'+btn('Состояние Docker','status','activity')+btn('План Compose','config','layers')+btn('Запустить Docker','docker','play')+'</div>'+section('Службы')+services()+
  (state.windows?section('Управление Windows')+'<div class="row">'+btn('Сбросить кэш WSL','clear-cache','memory-stick')+btn('Применить лимиты WSL','apply-wsl','sliders-horizontal')+btn('Запустить модель','model','cpu')+'</div>':'')+
  section('Проверки без LLM')+'<div class="card">'+state.tests.map(t=>'<div class="row pad"><div class="grow"><h3>'+esc(tests[t])+'</h3><code>test/'+esc(t.replace(/-online$/,''))+'.mjs'+(t.endsWith('-online')?' --online':'')+'</code></div>'+btn('Проверить','test','play','',t)+'</div>').join('')+'</div>'
 }
-const tabs={network:'Сеть',environments:'Окружения',limits:'Лимиты'}
+const tabs={network:'Сеть',environments:'Окружения',limits:'Лимиты',routing:'Маршрутизация'}
 function settings(){
  return '<div class="tabs">'+Object.keys(tabs).map(k=>btn(tabs[k],'tab','',k===tab?'active':'',k)).join('')+'</div><div class="card pad" id="settings"></div>'
 }
@@ -212,8 +218,8 @@ function mounts(list){
  return list.map((m,i)=>'<div class="row field mount"><input class="grow" aria-label="Путь" placeholder="Абсолютный путь" value="'+esc(m.source)+'"><input class="grow" aria-label="Имя внутри host" placeholder="Имя внутри host" value="'+esc(m.as)+'"><select class="grow" aria-label="Режим">'+opt('ro','Только чтение',m.mode)+opt('rw','Чтение и запись',m.mode)+'</select>'+ib('Убрать подключение','unmount','trash-2')+'</div>').join('')
 }
 function filesPage(){
- return '<div class="gap"><div class="card pad"><h2>Разовый импорт</h2>'+hint('Введите полный путь на компьютере, где запущена панель. Каталог передаётся вместе со скрытыми файлами. Выбирайте только данные, доступные агенту.')+
- '<div class="inline"><input aria-label="Путь для импорта" id="path" placeholder="'+(state.windows?'D:\\projects\\demo':'/home/user/demo')+'">'+btn('Импортировать','import','folder-input','primary')+'</div></div><div class="card pad" id="settings"></div></div>'
+ return '<div class="gap"><div id="explorer"></div><details class="card pad" '+(filePanel?'':'open')+'><summary>Импорт и подключения с компьютера</summary><div class="gap field"><div><h2>Разовый импорт</h2>'+hint('Введите полный путь на компьютере, где запущена панель. Каталог передаётся вместе со скрытыми файлами. Выбирайте только данные, доступные агенту.')+
+ '<div class="inline"><input aria-label="Путь для импорта" id="path" placeholder="'+(state.windows?'D:\\projects\\demo':'/home/user/demo')+'">'+btn('Импортировать','import','folder-input','primary')+'</div></div><div id="settings"></div></div></details></div>'
 }
 async function loadSettings(key,n){
  const response=await api('settings',{key})
@@ -221,6 +227,15 @@ async function loadSettings(key,n){
  saved={key,...response}
  let html=''
  const value=saved.value
+ if(key==='routing'){
+  const active=state.rows.find(r=>r.service==='harness'&&r.state==='running')
+  html='<div class="row"><h2 class="grow">Запуск в окружениях</h2>'+tag('Эксперимент','work')+'</div>'+
+   hint('Только для проекта «'+project+'». Сейчас '+(!active?'Harness не запущен':active.routing==='strict'?'включён строгий режим':'действует обычный режим')+'.')+
+   '<label>При следующем запуске<select id="routing">'+opt('off','Обычный режим',value?'on':'off')+opt('on','Строгий режим',value?'on':'off')+'</select></label>'+
+   hint('В строгом режиме Bash отклоняет распознанные профильные команды и подсказывает агенту окружение. Файлы в tools/ доступны для обмена. Прямой запуск из общих папок ограничен через Linux Landlock.')+
+   hint('Сначала соберите новый образ Harness. Если ядро не поддерживает Landlock, выберите обычный режим. Применение пересоздаёт Harness и прерывает его процессы. Дождитесь окончания работы.')+
+   btn('Собрать Harness','build','package','','harness')
+ }
  if(key==='network')html='<h2>Выход в интернет</h2>'+hint('Общая политика HTTPS для Harness и Chromium. Канал PyPI настраивается отдельно в окружениях.')+'<label class="field">Режим<select id="net">'+opt('public','Публичные домены',value.mode)+opt('allowlist','Разрешённые домены',value.mode)+opt('off','Выключен',value.mode)+'</select></label><label class="field">Точные имена доменов, по одному в строке<textarea id="domains" rows="8">'+esc(value.domains.join('\n'))+'</textarea></label>'
  if(key==='environments')html='<h2>Конфигурация контейнеров</h2>'+hint('Используйте только доверенные образы. После изменения состава пересоберите проект и примените настройки.')+'<textarea id="boxes" aria-label="environments.json" class="mono" spellcheck="false">'+esc(pretty(value))+'</textarea>'
  if(key==='limits')html='<h2>Глобальные лимиты</h2>'+hint('Лимиты общие для проектов. Изменение порта панели действует при следующем запуске панели.')+Object.entries(value).map(([group,items],i)=>'<details '+(!i?'open':'')+'><summary>'+esc(group)+'</summary>'+Object.entries(items).map(([k,item])=>'<label class="setting"><span><code>'+esc(k)+'</code><small>'+esc(item.description)+'</small></span><input type="number" step="any" data-limit="'+esc(k)+'" value="'+esc(item.value)+'"></label>').join('')+'</details>').join('')
@@ -230,6 +245,7 @@ async function loadSettings(key,n){
 async function save(){
  const {key,stamp}=saved
  let value=structuredClone(saved.value)
+ if(key==='routing')value=$('#routing').value==='on'
  if(key==='network')value={mode:$('#net').value,domains:$('#domains').value.split(/\s+/).filter(Boolean)}
  if(key==='environments')value=JSON.parse($('#boxes').value)
  if(key==='limits')for(const section of Object.values(value))for(const [k,item] of Object.entries(section)){
@@ -245,12 +261,20 @@ async function save(){
  saved={key,...result}
  notice('Настройки сохранены. Для обновления служб примените их к проекту.')
 }
-function browserPage(blocks){
+function browserPage(blocks,spaces=[]){
+ const current=sessionStorage.getItem('browser-space:'+project)??localStorage.getItem('ws:'+project)??''
+ const sources=state.boxes.find(b=>b.box==='browser')?.sources||[]
+ const local=sources.length?'<div class="card pad"><h2>Приложение Node.js</h2>'+
+   hint('Запустите сервер в выбранной области фоновым заданием. Для проекта из web-init используйте npm --prefix NAME run preview. Открытие приложения заменит текущую вкладку. Внешняя сеть и ваши cookies отключены.')+
+   '<div class="inline"><select id="app-source" aria-label="Окружение Node.js">'+sources.map(name=>opt(name,label(name))).join('')+'</select>'+
+   '<input id="app-path" aria-label="Путь в приложении" value="/" placeholder="/reports">'+btn('Открыть приложение','openApp','monitor','primary')+'</div></div>':''
+ const scope=spaces.length?'<label class="inline">Рабочая область<select id="browser-space">'+spaces.map(s=>opt(s.key,s.title+(s.key?' · '+s.key:' · корень'),current)).join('')+'</select></label>':''
+
  return '<div class="gap"><div class="card pad"><div class="row"><span class="logo browser">'+ico('brand-browser')+'</span><h2 class="grow">Chromium · Playwright</h2>'+rowState(state.rows.find(r=>r.service==='browser-tools'))+'</div>'+
- hint('Вкладка общая для диалогов проекта. Снимки и загрузки попадают в tools/browser/. Внутренняя песочница Chromium отключена. Используйте доверенные сайты.')+
+ scope+hint('Вкладка общая для диалогов проекта. Снимки и загрузки попадают в tools/browser/. Внутренняя песочница Chromium отключена. Используйте доверенные сайты.')+
  '<div class="inline"><input id="url" aria-label="Адрес" placeholder="https://example.com"><select id="profile" aria-label="Авторизация">'+opt('','Без авторизации')+blocks.map(k=>opt(k,k)).join('')+'</select>'+btn('Открыть в Chromium','navigate','globe','primary')+'</div>'+
  '<div class="row field">'+[['snapshot','Структура'],['text','Текст'],['screenshot','Снимок'],['console','Консоль'],['network','Сеть'],['reset','Закрыть вкладку']].map(([key,title])=>btn(title,'browserAction','','',key)).join('')+btn('Все команды','env','arrow-right','subtle','browser')+'</div></div>'+
- '<div class="card pad"><h2>Авторизация по cookies</h2>'+hint('Значения редактируются в локальном файле. Здесь показаны только имена блоков проекта. Загрузите блок перед открытием страницы с авторизацией. Каждая загрузка заменяет предыдущий набор.')+
+ local+'<div class="card pad"><h2>Авторизация по cookies</h2>'+hint('Значения редактируются в локальном файле. Здесь показаны только имена блоков проекта. Загрузите блок перед открытием страницы с авторизацией. Каждая загрузка заменяет предыдущий набор.')+
  '<div class="inline"><select id="block" aria-label="Блок cookies">'+blocks.map(k=>opt(k,k)).join('')+opt('','Все блоки проекта')+'</select>'+btn('Загрузить','cookieLoad','download')+btn('Очистить','cookieClear','trash-2')+'</div><div class="row field">'+btn('Открыть файл cookies','cookieEdit','pencil')+btn('Обновить список','refresh','refresh-cw','subtle')+'</div></div></div>'
 }
 async function refresh(silent=false,reuse=false){
@@ -262,6 +286,21 @@ async function refresh(silent=false,reuse=false){
   if(n!==seq)return
   state=fresh
   chrome()
+  if(view==='mobile'){
+   if(!mobile){page.innerHTML=blank('Перезапустите сервер панели.');return}
+   await mobile.load(project,()=>n===seq)
+   return
+  }
+  if(view==='spaces'){
+   if(!spaces){page.innerHTML=blank('Перезапустите сервер панели.');return}
+   await spaces.load(project,()=>n===seq)
+   return
+  }
+  if(view==='programs'){
+   if(!programs){page.innerHTML=blank('Для доступа к программам перезапустите сервер панели.');return}
+   await programs.load(project,state.boxes,()=>n===seq)
+   return
+  }
   if(view==='snapshots'){
    if(!snapshots){
     page.innerHTML=blank('Обновите сервер панели. Выключите его кнопкой питания в меню и откройте Start.bat или start.sh. Контейнеры продолжат работу. Журнал операций панели очистится.')
@@ -276,7 +315,7 @@ async function refresh(silent=false,reuse=false){
   let body
   if(view==='home'||view==='jobs'||view==='history'){
    const historical=view==='history'
-   const rows=state.up?await api(historical?'history':'jobs').catch(e=>{state.error=e.message;return []}):[]
+   const rows=state.up?await api(historical?'history':'jobs',view==='home'?{}:jobFilter).catch(e=>{state.error=e.message;return []}):[]
    if(n!==seq)return
    historyRows=rows
    body=view==='home'?home():(historical?'<div class="row">'+btn('Найти по ID','findJob','search')+cleanupBtn('history')+'</div>':jobActions())+'<div class="card field">'+jobTable(rows,historical)+'</div>'
@@ -284,22 +323,34 @@ async function refresh(silent=false,reuse=false){
   else if(view==='ops')body=cleanupBtn('operations')+'<div class="card field">'+jobTable(state.operations,false,true)+'</div>'+hint('Операции хранятся до выключения панели. Нажмите на строку, чтобы увидеть вывод.')
   else if(view==='checks')body=checks()
   else if(view==='files')body=filesPage()
-  else if(view==='browser')body=browserPage(await api('blocks'))
+  else if(view==='browser'){
+   const [blocks,data]=await Promise.all([api('blocks'),state.up?api('spaces',{input:{action:'list'}}).catch(()=>null):null])
+   body=browserPage(blocks,data?.spaces)
+  }
   else body=settings()
   if(n!==seq)return
+  if(['jobs','history'].includes(view)&&jobFilter.title)body='<div class="row ws-filter"><b class="grow">'+esc(jobFilter.title)+'</b>'+btn('Весь проект','allJobs','x')+'</div>'+body
   page.innerHTML=(state.error?'<div class="warning">'+esc(state.error)+'</div>':'')+body
+  if(view==='browser'&&$('#browser-space'))$('#browser-space').onchange=e=>sessionStorage.setItem('browser-space:'+project,e.target.value)
   if(view==='home')$('#recent').innerHTML=jobTable(historyRows.slice(0,4))
+  if(view==='files'){
+   if(filePanel)filePanel($('#explorer'),state,{start:fileStart,token,esc,ico,btn,ib,bytes,label,date,dialog,modal,close,notice,error,hint,blank,isDialog:n=>n===dialogSeq})
+   else $('#explorer').innerHTML=blank('Для доступа к файловому менеджеру перезапустите только сервер панели.')
+  }
   if(view==='settings'||view==='files')await loadSettings(view==='files'?'workspace':tab,n)
  }catch(e){if(n===seq)page.innerHTML='<div class="error">'+esc(e.message)+'</div>'+btn('Повторить','refresh','refresh-cw')}
  finally{if(seq===n&&state)timer=setTimeout(tick,state.refresh*1000)}
 }
 function tick(){
- if(modal.open||document.hidden||['settings','files','browser'].includes(view)){timer=setTimeout(tick,state.refresh*1000);return}
+ if(modal.open||document.hidden||['settings','files','browser','programs','spaces','mobile'].includes(view)){timer=setTimeout(tick,state.refresh*1000);return}
  refresh(true)
 }
-function go(next){
+function go(next,options){
+ if(next==='files')fileStart=options
+ if(['jobs','history'].includes(next))jobFilter=options||{}
  close();document.body.classList.remove('open')
  if(next==='snapshots'&&next!==view)page.innerHTML=blank('Загрузка снапшотов…')
+ if(next==='programs'&&next!==view)page.innerHTML=blank('Загрузка программ…')
  view=next;window.scrollTo(0,0);refresh(false,true)
 }
 function chooseProject(){
@@ -307,7 +358,7 @@ function chooseProject(){
 }
 function selectProject(p){
  if(!/^[a-z0-9][a-z0-9-]{0,31}$/.test(p))throw Error('Допустимы a–z, цифры и дефис. Начните с буквы или цифры.')
- project=p;localStorage.setItem('project',p);state=null;topbar.innerHTML='';rail.innerHTML='';page.innerHTML=blank('Загрузка проекта…');go('home')
+ jobFilter={};fileStart=null;project=p;localStorage.setItem('project',p);state=null;topbar.innerHTML='';rail.innerHTML='';page.innerHTML=blank('Загрузка проекта…');go('home')
 }
 function searchDialog(k,packages=false){
  selected=k
@@ -381,7 +432,11 @@ function request(action,data={},text=prompts[action]){
  return run(action,data)
 }
 async function click(action,val,el){
+ if(action==='allJobs')return go(view)
+ if(action.startsWith('phone:'))return mobile.click(action.slice(6),el)
+ if(action.startsWith('space:'))return spaces.click(action.slice(6),val)
  if(action.startsWith('snap:'))return snapshots.click(action.slice(5),val)
+ if(action.startsWith('program:'))return programs?.click(action.slice(8),val)
  switch(action){
   case 'yes':return
   case 'close':return close()
@@ -399,7 +454,7 @@ async function click(action,val,el){
   case 'newJob':return jobForm(val)
   case 'submitJob':{
     const args=JSON.parse($('#args').value)
-    return run('run',{box:$('#which').value,command:$('#cmd').value.trim(),args,timeout:$('#timeout').value})
+    return run('run',{...(view==='jobs'?jobFilter:{}),box:$('#which').value,command:$('#cmd').value.trim(),args,timeout:$('#timeout').value})
   }
   case 'job':return jobDetails(val)
   case 'cleanup':return cleanupDialog(val)
@@ -420,12 +475,13 @@ async function click(action,val,el){
   case 'addMount':return $('#mounts').insertAdjacentHTML('beforeend',mounts([{}]))
   case 'save':return save()
   case 'cookieLoad':return request(action,{label:$('#block').value})
+  case 'openApp':return run('browserAction',{space:$('#browser-space')?.value,command:'app',args:[$('#app-source').value,$('#app-path').value.trim()||'/']})
   case 'navigate':{
     const url=$('#url').value.trim(),block=$('#profile').value
     if(!url.startsWith('https://'))throw Error('Введите адрес с https://')
-    return request('browserAction',{command:'open',args:block?[url,block]:[url]})
+    return request('browserAction',{space:$('#browser-space')?.value,command:'open',args:block?[url,block]:[url]})
   }
-  case 'browserAction':return run('browserAction',{command:val,args:[]})
+  case 'browserAction':return run('browserAction',{space:$('#browser-space')?.value,command:val,args:[]})
   case 'shutdown':return confirmAction('Выключить панель',prompts.shutdown,async()=>{
     await api('shutdown',{confirm:true})
     close();seq++;clearTimeout(timer);sessionStorage.clear();state=null
@@ -435,8 +491,11 @@ async function click(action,val,el){
   default:return request(action)
  }
 }
-Object.assign(actions,{browserAction:'Chromium',stdout:'Стандартный вывод',stderr:'Ошибки задания'},snapshotActions)
+Object.assign(actions,{browserAction:'Chromium',stdout:'Стандартный вывод',stderr:'Ошибки задания'},snapshotActions,packageActions)
 const snapshots=snapshotPanel?.({page,modal,esc,ico,btn,tag,hint,blank,bytes,label,api,run,dialog,error,confirmAction,isDialog:n=>n===dialogSeq})
+const mobile=mobilePanel?.({page,modal,esc,btn,opt,tag,hint,date,section,api,dialog,close,notice,go,confirmAction,isDialog:n=>n===dialogSeq})
+const spaces=spacePanel?.({page,modal,esc,ico,btn,opt,tag,hint,section,blank,label,api,token,dialog,error,close,notice,go,confirmAction,isDialog:n=>n===dialogSeq})
+const programs=packagePanel?.({page,modal,esc,ico,btn,opt,tag,hint,blank,bytes,label,date,api,run,dialog,error,close,notice,refresh:reuse=>refresh(true,reuse),isDialog:n=>n===dialogSeq})
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-do]')
  if(!el||el.disabled)return

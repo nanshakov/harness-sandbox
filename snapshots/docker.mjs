@@ -162,7 +162,7 @@ async function localVolume(volume, signal) {
   const info = await inspectVolume(volume, signal)
   if (!info) throw new Error('Том Docker отсутствует · ' + volume)
   if (info.Name !== volume || info.Driver !== 'local' || Object.keys(info.Options ?? {}).length) {
-    throw new Error('Для снимка нужен локальный именованный том без внешнего подключения · ' + volume)
+    throw new Error('Нужен локальный именованный том без внешнего подключения · ' + volume)
   }
   return info
 }
@@ -174,7 +174,16 @@ async function localHelper() {
   } catch (error) {
     if (!/no such (?:image|object)/i.test(error.message)) throw error
   }
-  throw new Error('Для локальной работы со снимками нужен образ ' + helperImage)
+  throw new Error('Для доступа к томам нужен локальный образ ' + helperImage)
+}
+
+// File access uses the same restrictions as snapshot capture. Never let
+// docker run implicitly create a missing project volume on first access.
+export async function fileVolume(project, target, volume, signal) {
+  volumeEntries(project, {[target]:volume})
+  const info = await localVolume(volume, signal)
+  if (info.Labels?.[projectLabel] !== project) throw Error('Том принадлежит другому проекту')
+  return localHelper()
 }
 
 const engine = () => control(['info', '--format', '{{.ID}}'])

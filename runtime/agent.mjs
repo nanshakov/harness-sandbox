@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline'
 import { relay } from './relay.mjs'
 import { formatPrompt } from './prompt.mjs'
 import { boxes, request } from './rpc.mjs'
+import { buildRoutes, routingPrompt } from './worker-routing.mjs'
 
 const { DSH_HOME, MODEL_ID } = process.env
 const contextWindow = L.contextTokens
@@ -27,9 +28,13 @@ const reports = await Promise.all(boxes.map(async box => {
   return inventory
 }))
 startScheduler(reports)
-const instructions = formatPrompt(readFileSync(new URL('./instructions.md', import.meta.url), 'utf8'), reports, L, 'en', network)
+const strict = process.env.HARNESS_WORKER_ROUTING==='strict'
+const instructions = formatPrompt(readFileSync(new URL('./instructions.md', import.meta.url), 'utf8'), reports, L, 'en', network) +
+  (strict ? '\n\n'+routingPrompt : '')
+const plugin = {instructions, ...(strict ? {routes:buildRoutes(reports)} : {})}
 const config = [
-  { insert: [{ id: 'harness-environments', name: '/opt/box/environment-plugin.mjs', config: { instructions } }] },
+  { insert: [{ id: 'harness-spaces', name: '/opt/box/spaces-plugin.mjs' },
+    { id: 'harness-environments', name: '/opt/box/environment-plugin.mjs', config: plugin }] },
   { id: 'ui-sidebar-browser', disabled: false },
   { id: 'bash-sandbox', config: { timeoutMs: L.bashSeconds * 1000, maxTimeoutMs: L.bashMaxSeconds * 1000 } },
   { id: 'llm-pi-ai', config: { providers: { strata: {
@@ -40,6 +45,19 @@ const config = [
   } } } },
   { id: 'agent-default-model', config: { provider: 'strata', model: MODEL_ID } },
 ]
+if (process.env.BOX_MOBILE === '1') {
+  config[0].insert.push({
+    id: 'mobile-remote', name: '/opt/harness/mobile/node_modules/@dsh-mobile/mobile-remote/lib/index.js',
+    config: {
+      path: '/m', authToken: '@auto', printConnectionInfo: false, openPairPage: false, warmUpOnStart: false,
+      lanBridge: { enabled: true, host: '127.0.0.1', port: 3081, ipv6: false },
+      relay: { enabled: false, urls: [] }, p2p: { enabled: false, stun: [] },
+      agentHub: { enabled: false }, pushUrls: [], notifyPhone: { enabled: false },
+      liveActivityPush: { endpoint: '' }, phonePush: { endpoint: '' }, maxConnections: L.mobileConnections,
+    },
+  })
+  relay('/links/web/mobile.sock', { host: '127.0.0.1', port: 3081 })
+}
 writeFileSync('/tmp/strata.yml', JSON.stringify(config))
 relay({ host: '127.0.0.1', port: 8091 }, '/links/model/strata.sock')
 relay('/links/web/harness.sock', { host: '127.0.0.1', port: 3080 })

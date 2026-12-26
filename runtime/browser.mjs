@@ -2,6 +2,8 @@ import http from 'node:http'
 import net from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
+import { application, sources } from './browser-app.mjs'
+import { workerPath } from './space-paths.mjs'
 import { mkdir, open, writeFile, rm } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { L } from './limits.mjs'
@@ -14,6 +16,7 @@ const box = process.env.BOX
 const online = process.env.BROWSER_PROXY === '1'
 const commands = new Map(Object.entries({
   open:'HTTPS_URL [BLOCK] · New page, fresh session. Only use an authorized cookie block with permission.',
+  ...(sources.length?{app:'NODE_BOX [/path] · Open local app with JS, CSS and API. Start a Node preview job first. Sources: '+sources.join(', ')}:{}),
   preview:'FILE.html · Single self-contained HTML in /work, offline and anonymous.',
   snapshot:'[OFFSET] · Accessibility tree, roles and links.',
   text:'[OFFSET] · Visible page text.',
@@ -40,6 +43,7 @@ async function reset() {
   const prior = session
   session = null
   if (prior) {
+    prior.app?.close()
     prior.proxy.close()
     await prior.browser?.close().catch(() => {})
   }
@@ -65,11 +69,11 @@ async function proxyFor(scope, offline) {
   return server
 }
 
-async function start(url, profile, html, ms) {
+async function start(url, profile, html, ms, root, app) {
   await reset()
-  const offline = html !== undefined
+  const offline = html !== undefined || !!app
   const proxy = await proxyFor(profile && url.hostname, offline)
-  const s = session = {proxy,network:[],console:[],profile}
+  const s = session = {root,app,proxy,network:[],console:[],profile}
   const browser = s.browser = await chromium.launch({
     executablePath:'/usr/bin/chromium', timeout:ms, chromiumSandbox:false,
     proxy:{server:'http://127.0.0.1:' + proxy.address().port, bypass:'<-loopback>'},
@@ -79,6 +83,7 @@ async function start(url, profile, html, ms) {
   if (profile) await ctx.addCookies(profile.entries)
   await ctx.routeWebSocket('**/*', ws => ws.close())
   await ctx.route('**/*', async route => {
+    if(app)return app.handle(route).catch(()=>route.abort().catch(()=>{}))
     const target = new URL(route.request().url())
     if (offline && target.href === url.href) return route.fulfill({contentType:'text/html; charset=utf-8',body:html})
     if (offline || target.protocol !== 'https:' || target.port || target.username || target.password ||
@@ -100,10 +105,15 @@ async function start(url, profile, html, ms) {
   page.on('response', r => note(r.request(),r.status()))
   page.on('requestfailed', r => note(r,'failed'))
   const response = await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:ms})
+  if(app && (!response || response.status()>=400)){
+    const status=response?.status()||'failed'
+    await reset()
+    check(false,'App preview HTTP '+status+'. Check the Node preview job, path and workspace.')
+  }
   return [response?.status(),new URL(page.url()).origin,await page.title()].join(' ')
 }
 
-async function act(tool,args,ms) {
+async function act(tool,args,ms,root) {
   const [a,b] = args
   const n = args.length
   if (tool === 'reset') { await reset(); return 'Closed' }
@@ -114,15 +124,25 @@ async function act(tool,args,ms) {
     check(url?.protocol === 'https:' && !url.port && !url.username && !url.password,'Expected public HTTPS URL on port 443')
     const profile = blocks.get(b)
     if (n === 2) check(profile && url.origin === profile.origin,'Block unavailable or origin mismatch')
-    return start(url,profile,undefined,ms)
+    return start(url,profile,undefined,ms,root)
+  }
+  if (tool === 'app') {
+    check(n===1 || n===2)
+    let app
+    try {app=application(a,root,b)}catch{check(false,'Use app NODE_BOX [/path] with a connected Node worker')}
+    if(!await app.ready(ms)){
+      app.close()
+      check(false,'Preview unavailable. Start a Node preview job in this workspace and check its logs.')
+    }
+    return start(app.url,null,undefined,ms,root,app)
   }
   if (tool === 'preview') {
     check(n === 1 && /^[\w.-]+\.html?$/i.test(a))
-    const f = await open('/work/' + a,constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    const f = await open(root + '/' + a,constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     try {
       const st = await f.stat()
       check(st.isFile() && st.size <= limit,'Invalid HTML or upload limit exceeded')
-      return start(new URL('https://preview.invalid/'),null,await f.readFile(),ms)
+      return start(new URL('https://preview.invalid/'),null,await f.readFile(),ms,root)
     } finally { await f.close() }
   }
   const page = session?.page
@@ -139,7 +159,7 @@ async function act(tool,args,ms) {
   if (tool === 'back') await page.goBack({waitUntil:'domcontentloaded'})
   else if (tool === 'screenshot' || tool === 'download') {
     const name = randomUUID() + (tool === 'screenshot' ? '.png' : '.download')
-    const path = '/work/' + name
+    const path = root + '/' + name
     if (tool === 'screenshot') await writeFile(path,await page.screenshot(),{flag:'wx',mode:0o600})
     else {
       check(n === 1)
@@ -194,7 +214,7 @@ listen(admin,'/tmp/browser-admin.sock')
 const server = http.createServer({maxHeaderSize:16384 + L.argKiB * 2048},async (req,res) => {
   const send = (code,data) => res.writeHead(code,{'content-type':'application/json'}).end(JSON.stringify({box,...data}))
   if (req.method === 'GET') {
-    if (req.url === '/tools') return send(200,{browser:true,online,count:tools.length,tools,featured:tools.slice(0,L.featuredRows),timeoutSeconds:L.browserSeconds})
+    if (req.url === '/tools') return send(200,{browser:true,spaces:true,sources,online,count:tools.length,tools,featured:tools.slice(0,L.featuredRows),timeoutSeconds:L.browserSeconds})
     if (req.url.startsWith('/tools?q=')) {
       const q = new URLSearchParams(req.url.slice(7)).get('q')
       if (q && q.length <= L.searchChars) return send(200,search(commands,q))
@@ -222,7 +242,9 @@ const server = http.createServer({maxHeaderSize:16384 + L.argKiB * 2048},async (
   res.once('close',stop)
   const end = {}
   try {
-    let result = await act(tool,args,timeoutSeconds * 1000)
+    const root=workerPath(req.headers['x-envtool-space'])
+    check(!session || session.root===root || ['reset','open','preview','app'].includes(tool),'Open a page in the current workspace first')
+    let result = await act(tool,args,timeoutSeconds * 1000,root)
     check(!timedOut)
     if (session?.profile) {
       for (const c of session.profile.entries) result = result.replaceAll(c.value,'[hidden]')
@@ -233,7 +255,7 @@ const server = http.createServer({maxHeaderSize:16384 + L.argKiB * 2048},async (
   } catch (e) {
     const timeout = timedOut || e.name === 'TimeoutError'
     const message = timeout ? 'Browser action timed out' : e.safe ? e.message : 'Browser action failed. Check URL, policy, selector or file.'
-    if (timeout || (['open','preview'].includes(tool) && !e.safe)) await reset()
+    if (timeout || (['open','preview','app'].includes(tool) && !e.safe)) await reset()
     emit({channel:'stderr',data:Buffer.from(message + '\n').toString('base64')})
     Object.assign(end,{exitCode:timeout ? 124 : 1,error:message,timeout})
   } finally {

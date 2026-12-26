@@ -39,6 +39,14 @@ for (const name of ['node-tools', 'python-tools', 'kali-tools', 'extra-tools']) 
 for (const name of ['harness', 'node-tools', 'kali-tools', 'extra-tools']) {
   assert.ok(!online.services[name].volumes.some(v => v.startsWith('pypi:')))
 }
+const web=toolServices({ui:table.node,api:table.node,chrome:{target:'browser-worker'}},limits,disabled)
+assert.equal(web.services['chrome-tools'].environment.BOX_WEB_SOURCES,'ui,api')
+for(const source of ['ui','api']){
+  assert(web.services[source+'-tools'].volumes.includes(source+'-preview:/links/preview'))
+  const mounts=web.services['chrome-tools'].volumes.filter(m=>m.startsWith(source+'-'))
+  assert.deepEqual(mounts,[source+'-preview:/links/apps/'+source+':ro'])
+  assert(!web.services.harness.volumes.some(m=>m.startsWith(source+'-preview:')))
+}
 const offline = toolServices({python:{target:'python-worker',pypi:false}}, limits)
 assert.equal(offline.volumes.pypi, undefined)
 assert.equal(offline.services['python-tools'].environment.PIP_NO_INDEX, '1')

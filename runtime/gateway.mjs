@@ -1,3 +1,4 @@
+import { customize } from './generation.mjs'
 import { L } from './limits.mjs'
 import http from 'node:http'
 import { readFileSync } from 'node:fs'
@@ -9,11 +10,14 @@ relay({ host: '0.0.0.0', port: 3082 }, '/links/web/harness.sock')
 if (process.env.PYPI_RELAY === '1') {
   serveProxy('/links/pypi/proxy.sock', { mode: 'allowlist', domains: ['pypi.org', 'files.pythonhosted.org'] }, L.gatewayConnections)
 }
+if (process.env.NPM_RELAY === '1') {
+  serveProxy('/links/npm/proxy.sock', { mode: 'allowlist', domains: ['registry.npmjs.org'] }, L.gatewayConnections)
+}
 if (process.env.HARNESS_NETWORK) {
   serveProxy('/links/egress/proxy.sock', JSON.parse(process.env.HARNESS_NETWORK), L.relayConnections)
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const route = req.method + ' ' + req.url
   if (route !== 'GET /v1/models' && route !== 'POST /v1/chat/completions') {
     res.writeHead(403).end()
@@ -25,6 +29,12 @@ const server = http.createServer((req, res) => {
   } catch {
     res.writeHead(503).end('Connect Strata from the launcher')
     return
+  }
+  let body
+  const profile=req.headers['x-sandbox-sampling']
+  if (profile && req.method==='POST') {
+    try { body=await customize(req,profile,L.profileBodyMiB*1024*1024) }
+    catch { return res.writeHead(400).end('Invalid generation settings or request size') }
   }
   // Rebuild headers, never follow redirects or accept an upstream URL.
   const headers = { 'content-type': 'application/json' }
@@ -46,7 +56,8 @@ const server = http.createServer((req, res) => {
     else res.destroy()
   })
   res.on('close', () => outbound.destroy())
-  req.pipe(outbound)
+  if(body) outbound.end(body)
+  else req.pipe(outbound)
 })
 server.maxConnections = L.gatewayConnections
 listen(server, '/links/model/strata.sock')

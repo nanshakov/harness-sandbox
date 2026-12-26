@@ -23,7 +23,7 @@ export async function runLogged(folder, peer, tool, job, file) {
       const { id: workerId, box, startedAt, timeoutSeconds } = event.start
       const id = job.id || workerId
       if (box !== peer || !/^[0-9a-f-]{36}$/.test(workerId)) throw new Error('Invalid response')
-      metadata = { id, ...(job.id ? {workerId} : {}), box, tool, file, startedAt, timeoutSeconds, exitCode: null }
+      metadata = { id, ...(job.id ? {workerId} : {}), box, tool, file, startedAt, timeoutSeconds, space:job.space, sessionId:job.sessionId, cwd:event.start.cwd, exitCode: null }
       journal = folder + '/' + Date.now() + '-' + id + '.json'
       for (const name of channels) {
         const path = folder + '/' + id + '.' + name

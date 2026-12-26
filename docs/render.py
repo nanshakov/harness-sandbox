@@ -181,13 +181,15 @@ def render(markdown, output, lang, titles=None):
             links.append(href)
             if href.endswith(("Isolation.ru.md", "Isolation.en.md")):
                 part.attrSet("href", href[:-3] + ".html")
+            elif href == "docs/Excel.ru.md":
+                part.attrSet("href", "Excel.html")
             elif href == "../GUIDE.ru.md":
                 part.attrSet("href", "../Guide.html")
     for href in links:
         if href.startswith("#"):
             if href[1:] not in headings:
                 raise ValueError(f"Invalid target: {href}")
-        elif not href.startswith("https://") and href not in {"Roadmap.html", "Guide.html", "Isolation.ru.html", "Isolation.en.html"} and not (output.parent / href).is_file():
+        elif not href.startswith("https://") and href not in {"Roadmap.html", "Guide.html", "Isolation.ru.html", "Isolation.en.html"} and not (output.parent / href.split("#", 1)[0]).is_file():
             raise ValueError(f"Unresolved link: {href}")
 
     content = md.renderer.render(tokens, md.options, {})
@@ -208,15 +210,16 @@ def render(markdown, output, lang, titles=None):
 
 captions = {
     "ru": ["Два тома для одного обработчика", "Путь от браузера к инструментам",
-           "Вызов jq через envtool", "Проверка назначения на шлюзе"],
+           "Вызов jq через envtool", "Проверка назначения на шлюзе", "DSH Mobile в домашней сети"],
     "en": ["Two volumes per worker", "From browser to tools",
-           "Calling jq through envtool", "Gateway destination checks"],
+           "Calling jq through envtool", "Gateway destination checks", "DSH Mobile on the LAN"],
 }
 for language, labels in captions.items():
     text = (DOCS / f"Isolation.{language}.md").read_text(encoding="utf-8")
     render(text, DOCS / f"Isolation.{language}.html", language, labels)
-render(source.replace("<!-- limits -->", "\n".join(rows)), ROOT / "Guide.html", "ru", [captions["ru"][1],
-       "Как агент выбирает окружение", "Создание снапшота", "Восстановление и клонирование"])
+guide_titles = re.findall(r"^\s*accTitle:\s*(.+)$", source, re.MULTILINE)
+render(source.replace("<!-- limits -->", "\n".join(rows)), ROOT / "Guide.html", "ru", guide_titles)
+render((DOCS / "Excel.ru.md").read_text(encoding="utf-8"), ROOT / "Excel.html", "ru")
 
 # ROADMAP.md remains the editable source. Filters work offline, even via file://.
 items = md.parse((ROOT / "ROADMAP.md").read_text(encoding="utf-8"))

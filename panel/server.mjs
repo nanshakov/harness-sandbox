@@ -8,22 +8,31 @@ import { readLimits } from '../runtime/limits.mjs'
 import { openLocal } from './platform.mjs'
 import { dispatch } from './actions.mjs'
 import { startSchedules } from '../snapshots/scheduler.mjs'
+import { mobileAccess } from './mobile.mjs'
+import { fileManager } from './files.mjs'
 
 const host='127.0.0.1'
 const resources=new Map([
   ['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/app.css',['app.css','text/css']],
+  ['/packages-ui.js',['packages-ui.js','text/javascript']],
   ['/snapshot-ui.js',['snapshot-ui.js','text/javascript']],
+  ['/mobile-ui.js',['mobile-ui.js','text/javascript']],
+  ['/spaces-ui.js',['spaces-ui.js','text/javascript']],
+  ['/files-ui.js',['files-ui.js','text/javascript']],
   ['/icons.svg',['icons.svg','image/svg+xml']],['/stack.svg',['stack.svg','image/svg+xml']],
+  ['/Excel.html',['../Excel.html','text/html']],
   ['/Guide.html',['../Guide.html','text/html']],['/Roadmap.html',['../Roadmap.html','text/html']],
 ])
 const stateDir=join(homedir(),'.harness-panel')
-const statePath=port=>join(stateDir,'sandbox-'+port+'.json')
+const statePath=port=>join(stateDir,'local-'+port+'.json')
 function state(port) {
   try {return JSON.parse(readFileSync(statePath(port),'utf8'))} catch {return null}
 }
 
 export async function startPanel(port=readLimits().panelPort,token=randomBytes(32).toString('base64url')) {
   const instance=randomUUID()
+  const files=fileManager()
+  const mobile=mobileAccess()
   let address
   const server=http.createServer(async(req,res)=>{
     const send=(status,value)=>{
@@ -50,10 +59,20 @@ export async function startPanel(port=readLimits().panelPort,token=randomBytes(3
         res.writeHead(200,{'Content-Type':type+'; charset=utf-8'})
         return res.end(body)
       }
-      if(req.url!=='/api' || req.method!=='POST') return send(404,{error:'Нет такой страницы'})
+      if(req.method==='GET' && req.url.startsWith('/download/')){
+        if(req.headers['sec-fetch-site']!=='same-origin') return send(403,{error:'Скачивайте файлы из панели'})
+        return await files.handle('download',null,req,res)
+      }
+      const skill=req.url==='/skill-zip'
+      const upload=req.url==='/upload'
+      if(!['/api','/files','/upload','/skill-zip'].includes(req.url) || req.method!=='POST') return send(404,{error:'Нет такой страницы'})
       if(req.headers.origin!=='http://'+address || req.headers.authorization!=='Bearer '+token ||
-          req.headers['content-type']!=='application/json') return send(403,{error:'Запустите панель через Start.bat или node manager.mjs web'})
-      const max=readLimits().panelRequestKiB*1024
+          req.headers['content-type']!==(upload||skill?'application/octet-stream':'application/json')) return send(403,{error:'Запустите панель через Start.bat или node manager.mjs web'})
+      if(upload){
+        const data=JSON.parse(decodeURIComponent(req.headers['x-destination']))
+        return send(200,await files.handle('upload',data,req,res))
+      }
+      const max=skill?readLimits().skillZipMiB*1024*1024:readLimits().panelRequestKiB*1024
       let length=0
       const chunks=[]
       for await (const chunk of req) {
@@ -61,12 +80,27 @@ export async function startPanel(port=readLimits().panelPort,token=randomBytes(3
         if(length>max) return send(413,{error:'Слишком большой запрос'})
         chunks.push(chunk)
       }
+      if(skill){
+        const {spaceAction}=await import('../spaces.mjs')
+        return send(200,await spaceAction(req.headers['x-project'],{action:'install',data:Buffer.concat(chunks).toString('base64')}))
+      }
       const payload=JSON.parse(Buffer.concat(chunks).toString())
-      send(200,await dispatch(payload,()=>server.close()))
-    }catch(e){send(400,{error:e.message})}
+      if(req.url==='/files'){
+        if(!['list','preview','ticket','mkdir'].includes(payload.action)) return send(400,{error:'Неизвестная операция'})
+        return send(200,await files.handle(payload.action,payload,req,res))
+      }
+      if(payload.action==='shutdown' && files.busy()) return send(409,{error:'Дождитесь завершения передачи файлов'})
+      send(200,await dispatch(payload,()=>server.close(),mobile))
+    }catch(e){
+      if(res.headersSent) return res.destroy()
+      res.removeHeader('Content-Disposition')
+      send(400,{error:e.message})
+    }
   })
+  server.requestTimeout=readLimits().fileTransferSeconds*1000
   await new Promise((ok,fail)=>server.once('error',fail).listen(port,host,ok))
   address=host+':'+server.address().port
+  server.once('close',mobile.close)
   server.once('close',startSchedules())
   return {server,instance,token,url:'http://'+address+'/'}
 }

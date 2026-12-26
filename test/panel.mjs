@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const tmp=mkdtempSync(join(tmpdir(),'panel-check-'))
+process.env.BOX_ROUTING_DIR=join(tmp,'routing')
 process.env.BOX_NETWORK=join(tmp,'network.json')
 process.env.BOX_WORKSPACE_CONFIG=join(tmp,'mounts.json')
 process.env.BOX_COOKIE_FILE=join(tmp,'example.json')
@@ -37,6 +38,11 @@ try{
     ['run',{confirm:true,box:'node',command:'not a command',timeout:'',args:[]}],
   ]) assert.equal((await request(action,data)).status,400)
   assert.deepEqual(await ok('blocks'),['example'])
+  const route=await ok('settings',{key:'routing'})
+  assert.equal(route.value,false)
+  assert.equal((await ok('save',{key:'routing',value:true,stamp:route.stamp})).value,true)
+  assert.equal((await ok('settings',{key:'routing',project:'other'})).value,false)
+  assert.equal((await request('save',{key:'routing',value:false,stamp:route.stamp})).status,400)
   const net=await ok('settings',{key:'network'})
   assert.equal((await request('save',{key:'network',value:{mode:'other'},stamp:net.stamp})).status,400)
   const updated=await ok('save',{key:'network',value:{mode:'allowlist',domains:['example.org']},stamp:net.stamp})

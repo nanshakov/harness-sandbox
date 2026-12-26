@@ -2,5 +2,6 @@
   "node": { "target": "node-worker" },
   "kali": { "target": "kali-worker" },
   "python": { "target": "python-worker", "pypi": true },
+  "excel": { "target": "excel-worker", "pypi": true },
   "browser": { "target": "browser-worker" }
 }

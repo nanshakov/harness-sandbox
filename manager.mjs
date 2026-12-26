@@ -1,6 +1,6 @@
 import { openLocal } from './panel/platform.mjs'
 import { readLimits } from './runtime/limits.mjs'
-import { environments, toolServices } from './environments.mjs'
+import { environments, toolServices, projectServices } from './environments.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, openSync, closeSync, fstatSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { configPath, mountsFor, printMounts, sendDirectory } from './workspace.mjs'
@@ -9,6 +9,7 @@ import { basename, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { applyVolumes, composeName, journalFor, locked, saveState, state } from './snapshots/state.mjs'
+import { enableRouting, routingEnabled, setRouting } from './routing.mjs'
 
 const cwd = import.meta.dirname
 const keyPath = process.env.STRATA_KEY_FILE
@@ -35,7 +36,9 @@ function compose(args, opts = {}) {
   if (['ls', 'port'].includes(args[0]) || (args[0] === 'exec' && !args[2]?.endsWith('-tools'))) {
     return command('docker', [...composeArgs(), ...args], opts)
   }
-  const graph = toolServices(environments())
+  const table = environments()
+  const graph = projectServices(project,table)
+  if (['up','config'].includes(args[0]) && routingEnabled(project)) enableRouting(graph,table)
   if (args[0] !== 'build') applyVolumes(graph, project)
   if (opts.mounts?.harness) graph.services.harness.volumes.push(...opts.mounts.harness.volumes)
   const input = JSON.stringify(graph).replaceAll('$', () => '$$')
@@ -369,6 +372,12 @@ function stopProject() {
 }
 async function main([action, ...args]) {
   selectProject(process.env.BOX_PROJECT || 'default')
+  if (action==='routing') {
+    if (args.length>1 || (args.length && !['on','off','status'].includes(args[0]))) throw Error('routing on | off | status')
+    if (['on','off'].includes(args[0])) setRouting(project,args[0]==='on')
+    return console.log(project,'· строгий режим при следующем запуске ·',routingEnabled(project)?'включён':'выключен')
+  }
+  if (action === 'spaces') return (await import('./spaces.mjs')).spacesCli(project,args)
   if (action === 'snapshot') return (await import('./snapshots/manager.mjs')).snapshots(project,args)
   if (!action || action === 'menu') return menu()
   if (action === 'web') return (await import('./panel/server.mjs')).launchPanel()
@@ -401,6 +410,7 @@ async function main([action, ...args]) {
   }
   if (action === 'model') return launchModel()
   if (action === 'clear-cache') return clearWslCache()
+  if (action === 'programs') return (await import('./package-manager.mjs')).programs(project,args)
   if (action === 'packages') return listPackages(args[0])
   if (action === 'mounts') {
     const services = mountsFor(project)
@@ -423,7 +433,7 @@ async function main([action, ...args]) {
   if (action === 'import') return importFile(args[0])
   if (action === 'cookies') return browserCookies(...args)
   if (action === 'tool') return exec(box, ['envtool', ...args])
-  throw new Error('start, open, model, status, build, stop, snapshot --help, clear-cache, limits, apply-wsl, config, mounts, packages NAME, import PATH, cookies ..., cleanup --help, tool ...')
+  throw new Error('start, open, model, status, build, stop, routing on|off|status, snapshot --help, clear-cache, limits, apply-wsl, config, mounts, packages NAME, programs --help, import PATH, cookies ..., cleanup --help, tool ...')
 }
 try { await main(process.argv.slice(2)) }
 catch (error) { console.error(error.message); process.exitCode = 1 }

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Harness Sandbox · Excel в Harness Sandbox</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-padding-top:22px}
+body{margin:0;color:#1c303a;background:#fcfcf9;font:16px/1.6 "Segoe UI",Arial,sans-serif}
+.layout{max-width:1260px;margin:auto;display:grid;grid-template-columns:265px minmax(0,1fr)}
+aside{position:sticky;top:0;height:100vh;overflow:auto;padding:40px 22px 40px 24px;border-right:1px solid #d5e0df}
+main{padding:42px clamp(28px,5vw,82px) 90px;min-width:0}
+a{color:#006961;text-underline-offset:3px}
+a:hover,a:focus{color:#a34715}
+nav{counter-reset:section;margin:20px 0}
+nav a{display:flex;align-items:baseline;gap:12px;padding:8px 0;text-decoration:none;font-size:14px;line-height:1.35;color:#294a55}
+nav a:before{counter-increment:section;content:counter(section,decimal-leading-zero);font:12px Consolas,monospace;color:#59817e}
+.brand{font-size:19px;color:#143841;text-decoration:none;font-weight:700;letter-spacing:-.4px}
+.label{font-weight:600;letter-spacing:1.6px;font-size:12px;text-transform:uppercase;color:#006961}
+.note{font-size:13px;border-top:1px solid #d5e0df;padding-top:16px;color:#506874}
+h1,h2,h3{line-height:1.16;color:#143841;text-wrap:balance}
+h1{font-size:clamp(34px,4vw,48px);letter-spacing:-1.6px;margin:12px 0 24px;max-width:680px}
+h1+p{font-size:18px;color:#395360}
+h2{font-size:28px;letter-spacing:-.65px;border-top:1px solid #c9d8d8;padding-top:30px;margin:50px 0 20px}
+h2:target,h3:target{color:#006961}
+h3{font-size:21px;margin:30px 0 12px}
+ol{padding-left:24px}li{padding-left:6px;margin:10px 0}li::marker{font-weight:bold;color:#006961}
+code{font: .91em/1.5 Consolas,monospace;overflow-wrap:anywhere;background:#e8efeb;padding:2px 4px;border-radius:4px}
+pre{background:#102e36;color:#e3f7ef;padding:22px 24px;border-radius:9px;overflow:auto;line-height:1.4}
+pre code{font-size:14px;background:none;padding:0;overflow-wrap:normal}
+blockquote{background:#e8f4ef;border-left:4px solid #138170;margin:16px 0;padding:16px 22px}
+blockquote p{margin:0}
+.table{overflow:auto;margin:22px 0;border:1px solid #cedcdb;border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5}
+th,td{text-align:left;vertical-align:top;padding:12px 14px;min-width:96px}
+th{color:#15494a;background:#e4eeeb;font-size:14px}
+td{border-top:1px solid #dde6e4}
+tr:nth-child(even){background:#f4f7f5}
+td:first-child{font-weight:600}
+@media(max-width:850px){.layout{display:block}aside{height:auto;position:static;border-right:0;border-bottom:1px solid #d5e0df;padding:20px}
+main{padding:24px 20px 60px}nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 12px;margin:12px 0 0}.note{display:none}nav a{font-size:13px}}
+@media print{body{font-size:10pt;background:white}.layout{display:block}aside,.label{display:none}main{padding:0}
+h2,h3{break-after:avoid;margin:20px 0 10px;padding-top:10px}h1{font-size:26pt}h2{font-size:17pt}h3{font-size:13pt}
+tr,pre,blockquote{break-inside:avoid}pre,pre code{color:black;background:#eee;white-space:pre-wrap;overflow-wrap:anywhere;font-size:9pt}
+.table{overflow:visible}th,td{font-size:9pt;padding:6px}a{color:inherit}}
+figure{margin:28px 0;border:1px solid #c9dcd7;border-radius:12px;background:white;overflow:hidden;break-inside:avoid}
+figcaption,dialog header,dialog footer,.controls{display:flex;gap:12px;align-items:center;justify-content:space-between}
+figcaption,dialog header,dialog footer{background:#edf5f2;color:#144941;font-weight:600;padding:12px 18px;font-size:15px}
+figure img{display:block;margin:20px auto;max-height:830px;object-fit:contain}
+button{color:#fff;background:#006961;border:0;border-radius:6px;cursor:pointer;padding:9px 13px;font:600 14px "Segoe UI",Arial,sans-serif;white-space:nowrap}
+button:hover{background:#114b47}button:focus-visible{outline:3px solid #cc7d20;outline-offset:3px}button:disabled{opacity:.6}
+dialog{border:none;border-radius:14px;padding:0;width:min(1240px,96vw);height:94vh;height:94dvh;color:#173b39}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgba(9,34,41,.75)}
+.stage{flex:1;overflow:auto;display:flex;min-height:0;padding:16px}
+.stage img{margin:auto;flex-shrink:0;align-self:flex-start}dialog footer{justify-content:flex-start;flex-wrap:wrap;font-size:13px;font-weight:400}
+dialog small{margin-left:auto;font-size:12px}.controls{gap:4px}.controls button{font-size:16px;min-width:40px}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:600px){figcaption,dialog header,dialog footer{padding:10px;font-size:13px;gap:8px}button{padding:8px;font-size:13px}dialog small{margin-left:0}figure img{margin:12px auto}}
+@media print{dialog,dialog[open],button{display:none}figure img{max-height:155mm}}
+</style>
+</head>
+<body id="top"><div class="layout">
+<aside><a class="brand" href="#top">Harness Sandbox</a>
+<nav aria-label="Содержание"><a href="#подключить-excel-и-передать-книгу">Подключить Excel и передать книгу</a>
+<a href="#выбрать-инструмент">Выбрать инструмент</a>
+<a href="#пересчитать-формулы-и-подготовить-pdf">Пересчитать формулы и подготовить PDF</a>
+<a href="#прочитать-рассчитанные-значения-из-python">Прочитать рассчитанные значения из Python</a>
+<a href="#создать-xlsx-с-формулой">Создать XLSX с формулой</a>
+<a href="#ограничения">Ограничения</a>
+<a href="#проверочный-запуск">Проверочный запуск</a></nav>
+<p class="note">Для поиска по руководству нажмите Ctrl + F.</p>
+</aside>
+<main><div class="label">Windows &nbsp; / &nbsp; Docker Desktop &nbsp; / &nbsp; WSL 2</div>
+<h1 id="excel-в-harness-sandbox">Excel в Harness Sandbox</h1>
+<p>Окружение <code>excel</code> предназначено для работы с таблицами через Python 3.11 и LibreOffice Calc. Его каталог <code>/work</code> доступен из Harness как <code>/home/node/workspace/tools/excel</code>. Файлы, созданные командами в этом каталоге, остаются в рабочем томе после остановки контейнера.</p>
+<h2 id="подключить-excel-и-передать-книгу">Подключить Excel и передать книгу</h2>
+<ol>
+<li>В панели откройте <strong>Окружения</strong>. При первом подключении новой версии нажмите <strong>Собрать всё</strong> и после завершения текущих заданий выберите <strong>Применить к проекту</strong>. Это действие может пересоздать контейнеры. Том с файлами сохраняется, запущенные процессы прерываются.</li>
+<li>Откройте <strong>Файлы и папки</strong>, выберите <strong>Excel · Calc</strong> и загрузите исходный XLSX. В корне окружения имя файла передаётся без префикса. Если вы выбрали Harness, используйте каталог <code>tools/excel/</code>.</li>
+<li>Дайте агенту задание, например «В окружении excel пересчитай формулы в Ведомость.xlsx, сохрани новую книгу и PDF в results, покажи значение B2. Оригинал сохрани». Агент может проверить доступность команд через <code>environment_search</code> и выполнить их через <code>environment_exec</code> с <code>box=&quot;excel&quot;</code>.</li>
+<li>Скачайте результаты через <strong>Файлы и папки → Excel · Calc → results</strong>.</li>
+</ol>
+<h2 id="выбрать-инструмент">Выбрать инструмент</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Задача</th>
+<th>Инструмент</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Чтение и редактирование XLSX</td>
+<td><code>openpyxl</code></td>
+</tr>
+<tr>
+<td>Создание XLSX с форматированием и диаграммами</td>
+<td><code>XlsxWriter</code></td>
+</tr>
+<tr>
+<td>Обработка таблиц и массивов данных</td>
+<td><code>pandas</code>, <code>numpy</code></td>
+</tr>
+<tr>
+<td>Чтение XLS, XLSB и ODS</td>
+<td><code>xlrd</code>, <code>pyxlsb</code>, <code>python-calamine</code>, <code>odfpy</code></td>
+</tr>
+<tr>
+<td>Запись XLS и ODS</td>
+<td><code>xlwt</code>, <code>odfpy</code></td>
+</tr>
+<tr>
+<td>Построение графиков и работа с изображениями</td>
+<td><code>matplotlib</code>, <code>Pillow</code></td>
+</tr>
+<tr>
+<td>Пересчёт формул XLSX и экспорт в PDF</td>
+<td><code>excel-office</code></td>
+</tr>
+<tr>
+<td>Просмотр свойств PDF и извлечение текста</td>
+<td><code>pdfinfo</code>, <code>pdftotext</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="пересчитать-формулы-и-подготовить-pdf">Пересчитать формулы и подготовить PDF</h2>
+<p>Поместите книгу в <code>tools/excel/incoming/Ведомость.xlsx</code> в панели файлов Harness. В командах ниже путь начинается с <code>incoming</code>, потому что рабочая папка окружения Excel уже открыта по адресу <code>/work</code>.</p>
+<pre><code class="language-bash">envtool excel excel-office -- recalc 'incoming/Ведомость.xlsx' --outdir 'results/recalc'
+envtool excel excel-office -- pdf 'results/recalc/Ведомость.xlsx' --outdir 'results/pdf'
+envtool excel pdfinfo -- 'results/pdf/Ведомость.pdf'
+</code></pre>
+<p>Файлы появятся в <code>tools/excel/results</code>. Команда создаёт недостающие выходные каталоги и сохраняет имя исходной книги. При совпадении имени выберите другой выходной каталог. Допустимы относительные пути и абсолютные пути внутри <code>/work</code> без символических ссылок.</p>
+<p>Внутри контейнера доступны те же команды напрямую.</p>
+<pre><code class="language-bash">excel-office recalc 'incoming/Ведомость.xlsx' --outdir 'results/recalc'
+excel-office pdf 'incoming/Ведомость.xlsx' --outdir 'results/pdf'
+</code></pre>
+<p>LibreOffice запускается с отдельным временным профилем для каждой операции. В этом профиле отключены макросы и активные вложения, а для XLSX включён пересчёт формул при загрузке. Синтаксис формул, оформление и параметры печати обрабатывает LibreOffice Calc. <a href="https://help.libreoffice.org/latest/en-GB/text/shared/guide/start_parameters.html">Параметры запуска LibreOffice</a></p>
+<h2 id="прочитать-рассчитанные-значения-из-python">Прочитать рассчитанные значения из Python</h2>
+<pre><code class="language-bash">envtool excel python -- -c 'from openpyxl import load_workbook; book = load_workbook(&quot;results/recalc/Ведомость.xlsx&quot;, data_only=True); print(book.active[&quot;B2&quot;].value); book.close()'
+envtool --files excel results
+</code></pre>
+<p><code>data_only=True</code> читает сохранённые значения формул из обработанного XLSX. Чтобы прочитать выражение формулы, откройте книгу с <code>data_only=False</code>.</p>
+<h2 id="создать-xlsx-с-формулой">Создать XLSX с формулой</h2>
+<p>Сохраните этот скрипт как <code>tools/excel/report.py</code> в Harness. Он создаст новую книгу с простым примером. Если файл с таким именем уже существует, скрипт завершится без перезаписи.</p>
+<pre><code class="language-python">from pathlib import Path
+from openpyxl import Workbook
+
+book = Workbook()
+sheet = book.active
+sheet.title = &quot;Отчёт&quot;
+sheet.append([&quot;Описание&quot;, &quot;Сумма&quot;])
+sheet.append([&quot;Итого&quot;, &quot;=SUM(B3:B4)&quot;])
+sheet.append([&quot;Первая строка&quot;, 18])
+sheet.append([&quot;Вторая строка&quot;, 24])
+sheet.column_dimensions[&quot;A&quot;].width = 28
+with Path(&quot;example.xlsx&quot;).open(&quot;xb&quot;) as output:
+    book.save(output)
+</code></pre>
+<p>Запустите из Bash в Harness. После пересчёта значение B2 должно быть равно 42.</p>
+<pre><code class="language-bash">envtool excel python -- report.py
+envtool excel excel-office -- recalc example.xlsx --outdir calc
+envtool excel excel-office -- pdf calc/example.xlsx --outdir export
+</code></pre>
+<h2 id="ограничения">Ограничения</h2>
+<p>Команда <code>excel-office</code> принимает только XLSX. Для книг с VBA, Power Query, внешними подключениями или функциями, специфичными для Microsoft Excel, сохраните исходник и проверьте результат в Excel. Сложное оформление и разбивка на страницы после пересохранения в Calc могут отличаться. Временная папка профиля и промежуточные файлы используют <code>/tmp</code>. Для больших книг учитывайте <code>tmpMiB</code> и <code>workerMiB</code> в <code>limits.json</code>.</p>
+<h2 id="проверочный-запуск">Проверочный запуск</h2>
+<pre><code class="language-powershell">node test/excel.mjs
+</code></pre>
+<p>Тест использует локальный Docker-образ <code>harness-sandbox-excel-tools</code>. Для установки другого имени задайте <code>TEST_EXCEL_IMAGE</code>. Тест запускает временный контейнер без сети и проверяет импорты библиотек, пересчёт синтетической книги и PDF с кириллическим текстом.</p>
+</main></div></body></html>

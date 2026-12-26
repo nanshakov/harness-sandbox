@@ -64,6 +64,7 @@ flowchart TB
     G -->|"8091"| M["Model server"]:::edge
     H -->|"node-rpc"| N["Node.js"]:::worker
     H -->|"python-rpc"| P["Python 3.11"]:::worker
+    H -->|"excel-rpc"| EX["Excel · Calc"]:::worker
     H -->|"kali-rpc"| K["Kali Linux"]:::worker
     H -->|"browser-rpc"| A["Playwright · Chromium"]:::worker
     A -->|"egress · HTTPS"| G
@@ -72,17 +73,18 @@ flowchart TB
     classDef worker fill:#e7effc,stroke:#5273a1,color:#163563
 ```
 
-Harness uses port 3080 for its UI and 8091 for its model relay. The optional proxies listen on 8138 in Harness and 8137 in Python. Each of these ports belongs to **its own container’s loopback**. The two `proxy.sock` endpoints occupy separate volumes. Arrows point from the initiating side. Replies use the same connection.
+Loopback listeners inside Harness serve the web UI (3080), DSH Mobile (3081), the model relay (8091) and the optional proxy (8138). Python and Excel have a separate PyPI channel. Arrows point from the initiating side. Replies use the same connection.
 
 | Volume | Socket creator or data owner | Other access |
 | --- | --- | --- |
 | `node-home` | Harness, `/home/node` with history, tools and logs | No other project container receives this volume |
 | `<box>-work` | Worker at `/work` | Harness at `tools/<box>`, writable on both ends |
 | `<box>-rpc` | Worker at `/links/tools/rpc.sock` | Harness mounts `/links/tools/<box>` as `ro` |
-| `node-web` | Harness at `/links/web/harness.sock` | Gateway, `ro` |
+| `node-web` | Harness at `/links/web/harness.sock` and `/links/web/mobile.sock` | Gateway, `ro` |
 | `model` | Gateway at `/links/model/strata.sock` | Harness, `ro` |
 | `egress` | Gateway at `/links/egress/proxy.sock` | Harness and Chromium, `ro` unless mode is `off` |
-| `pypi` | Gateway at `/links/pypi/proxy.sock` | Only Python workers with `pypi: true`, `ro` |
+| `npm` | Gateway at `/links/npm/proxy.sock` | Workers allowed to reach npm, `ro` |
+| `pypi` | Gateway at `/links/pypi/proxy.sock` | Python and Excel with `pypi: true`, `ro` |
 
 Here `<box>` is a name in [environments.json](../environments.json). Docker prefixes volume names with the Compose project. The gateway has no work volume mounts, although it carries web UI and model traffic.
 
@@ -182,7 +184,7 @@ The [snapshot manager](../snapshots/manager.mjs) runs on the host. Choose privat
 
 Restoring switches the stopped project to fresh volumes. The previous volumes remain available for rollback and survive archive deletion. Preserve `.local/snapshots/projects` and start the project through the manager so it reads the volume mappings.
 
-## 7. Three gateway paths
+## 7. Gateway and access controls
 
 ### Browser login
 
@@ -202,7 +204,8 @@ The [gateway](../runtime/gateway.mjs) rebuilds headers and forwards only `GET /v
 flowchart TD
     H["Harness · 8138"]:::core -->|"public / allowlist"| E["egress"]:::worker
     A["Chromium"]:::core -->|"public / allowlist"| E
-    P["Python · 8137"]:::core -->|"pypi = true"| Y["pypi"]:::worker
+    P["Python / Excel · 8137"]:::core -->|"pypi = true"| Y["pypi"]:::worker
+    N["npm"]:::core -->|"registry.npmjs.org"| G
     E --> G{"Host and port 443 allowed?"}:::core
     Y --> G
     G -->|"Yes"| D{"All DNS IPv4 addresses allowed?"}:::core
@@ -228,6 +231,31 @@ The [network policy](../runtime/network.mjs) and [proxy](../runtime/egress.mjs) 
 ### How a change affects access
 
 For example, an `allowlist` containing only `registry.npmjs.org` will reject a GitHub download through this proxy. If Python retains `pypi: true`, its independent channel remains available. A Windows directory attached as `ro` can still supply data for a model request. Check each of these capabilities separately.
+
+### DSH Mobile on a trusted LAN
+
+The [local panel](../panel/mobile.mjs) can open one additional listener. The owner chooses a private IPv4 on the computer and confirms the project. The default is off. Unlike Docker's loopback web publication, this endpoint is visible to the selected subnet. The panel never changes the firewall.
+
+```mermaid
+flowchart TB
+    A["DSH Mobile"] -->|"LAN · TCP 47833"| B["Host · selected private IPv4"]
+    B -->|"GET /v1/lan · WebSocket"| C["Gateway · fixed stdio process"]
+    C -->|"mobile.sock"| D["DSH Mobile plugin · loopback 3081"]
+    D --> H["DeepSeek Harness"]
+    U["Owner · loopback 47832"] -->|"Local API"| P["Panel"]
+    P -->|"Enable / disable"| B
+    P -->|"Pair or revoke locally"| H
+```
+
+The host checks the source subnet, the Host header, the exact upgrade path and the absence of a browser Origin. It starts a [fixed gateway process](../runtime/mobile-pipe.mjs) over Docker exec. The process opens the Unix socket, builds a new WebSocket handshake and transports the plugin's encrypted protocol. It cannot route an arbitrary HTTP request. No extra Docker port is published. The plugin and the [pairing helper](../runtime/mobile-command.mjs) run inside Harness. The helper uses DSH's local login and returns a PNG with the selected host address, without exposing DSH's web login. The plugin handles device authentication. Cloud relay, P2P and external push are disabled.
+
+Treat a paired phone as an operator of the entire project. Only scan the QR on your own phone. A hidden code stays valid for up to five minutes until used. Closing the panel server disconnects all phones. The listener also closes on address or container changes. Simply closing a tab keeps it running. Disabling access preserves the device records in the Harness home volume. Revocation in plugin 3.8.0 resets all paired devices and rotates the key. Restoring or cloning a snapshot may bring back older credentials. Check the device list before enabling access.
+
+Use `mobilePort` for the TCP port. `mobileConnections` bounds concurrent sockets and new upgrade attempts per `mobileHandshakeSeconds`. The latter also limits the initial connection. The [mobile integration test](../test/mobile.mjs) uses a disposable Harness and gateway and the plugin's own client library. It decodes the QR, tests a real session, disconnects, reconnects and revokes devices without starting a model. Run it with an explicit private IPv4 as described in the [operations guide](../GUIDE.ru.md). Check connectivity from a physical phone separately.
+
+### Workspaces and installation privileges
+
+The file manager acts with the host's Docker privileges. Limit writable Windows mounts to paths you intend to change. Named workspaces share a Harness and agent privileges. Short chats have independent histories and can share files. Skills in ZIP archives supply instructions, so review their contents. An agent's package requests can require approval, but a worker can run other code under its own UID. The host builds system packages into new images. Review the source and build steps before approval. Excel runs Python and headless Calc in a dedicated worker. Node.js can share a preview socket with Chromium without exposing a development port to the LAN.
 
 ## 8. Hands-on check without a model
 

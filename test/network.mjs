@@ -26,7 +26,7 @@ assert.equal(await destination({mode:'off', domains:[]}, [], resolve)('github.co
 assert.equal(lookups, 0)
 assert.equal(await destination(restricted, [], resolve)('GitHub.com:443'), '140.82.121.3')
 assert.equal(lookups, 1)
-for (const bad of ['0.0.0.0','127.0.0.1','10.1.1.1','172.31.255.255','192.168.1.25',
+for (const bad of ['0.0.0.0','127.0.0.1','10.1.1.1','172.31.255.255','192.168.10.42',
   '169.254.169.254','100.64.0.1','198.18.1.2','203.0.113.1','224.0.0.1','255.255.255.255',
   '::1','::ffff:127.0.0.1','168.63.129.16','8.8.8.8']) {
   const select = destination(online, ['8.8.8.8'], async () => ['140.82.121.3',bad])

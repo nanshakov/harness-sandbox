@@ -1,0 +1,124 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  background: #f1f3f5;
+  color: #18253d;
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+}
+main {
+  width: min(92vw, 830px);
+  padding: clamp(20px, 5vw, 56px);
+  background: white;
+  border-radius: 22px;
+  border: 1px solid #dfe4ec;
+}
+header,
+nav,
+.total {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+h1 {
+  font-size: clamp(24px, 4vw, 36px);
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+nav {
+  gap: 4px;
+  padding: 4px;
+  background: #eff2f7;
+  border-radius: 10px;
+}
+button {
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: 550;
+  font-size: 14px;
+  cursor: pointer;
+  border: none;
+  border-radius: 7px;
+  padding: 9px 14px;
+}
+button[aria-pressed="true"] {
+  background: #18253d;
+  color: white;
+}
+button:focus-visible {
+  outline: 3px solid #089980;
+  outline-offset: 2px;
+}
+.total {
+  align-items: baseline;
+  color: #65728b;
+  margin: 24px 0;
+}
+output {
+  font-size: 56px;
+  font-weight: 650;
+  letter-spacing: -0.05em;
+  color: #18253d;
+}
+ol {
+  display: flex;
+  justify-content: space-around;
+  gap: 3%;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    #edf0f5 0 1px,
+    transparent 1px 25%
+  );
+  background-origin: content-box;
+}
+li {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  height: clamp(260px, 35vw, 320px);
+  font-size: 14px;
+  color: #526174;
+}
+strong {
+  font-variant-numeric: tabular-nums;
+  color: #18253d;
+}
+li span {
+  background: #425ad0;
+  width: min(100%, 56px);
+  border-radius: 6px 6px 0 0;
+}
+li:nth-last-child(-n + 2) span {
+  background: #098274;
+}
+footer {
+  font-size: 13px;
+  color: #65728b;
+  margin-top: 24px;
+}
+@media (max-width: 480px) {
+  button {
+    padding: 9px 11px;
+  }
+  li {
+    font-size: 12px;
+  }
+}

@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [Isolation guide](docs/Isolation.en.md) · [Руководство](GUIDE.ru.md) · [Roadmap](ROADMAP.md)
 
-Run one DeepSeek Harness chat with separate Node.js, Python 3.11, Kali Linux and Chromium containers on Windows. The agent can discover installed commands, pass a file to a worker, build a project and read the complete output of a long job. Each project keeps its own chat history, tools and working files in Docker volumes.
+Run one DeepSeek Harness chat with separate Node.js, Python 3.11, Kali Linux, Excel and Chromium containers on Windows. The agent can discover installed commands, pass a file to a worker, build a project and read the complete output of a long job. Each project keeps its own chat history, tools and working files in Docker volumes.
 
 For example, ask the agent to identify a file in Kali, extract fields with `jq` in Node.js and write a Python validation script. All three steps stay in one conversation. You can also run the same tools from PowerShell without loading a model.
 
@@ -10,9 +10,9 @@ For example, ask the agent to identify a file in Kali, extract fields with `jq` 
 
 On Windows, double-click [Start.vbs](Start.vbs) to open the browser without a terminal, or use [Start.bat](Start.bat). You can also run `node manager.mjs web` in the project directory. The original CLI menu is available through [Console.bat](Console.bat) or `node manager.mjs menu`.
 
-The panel works while containers are stopped. Choose a project, start its services, then open Harness. You can also inspect Docker services, search tools, manage background jobs, configure network and limits, mount files, load cookie blocks and run diagnostics. Starting the model is a separate Windows action. If you are updating an earlier installation, finish active jobs, rebuild the Harness image with `node manager.mjs build harness`, then run `node manager.mjs start`.
+The panel works while containers are stopped. Choose a project, start its services, then open Harness. You can also inspect Docker services, search tools, manage background jobs, configure network and limits, mount files, load cookie blocks and run diagnostics. Starting the model is a separate Windows action.
 
-**Keep the panel private.** It runs as your OS user and can control Docker. A local Node.js service binds to `127.0.0.1:47832` by default. Use the launcher for authenticated access. Keep the startup URL and the `.harness-panel` folder in your home directory private. Never expose the port or mount that folder in a project. Closing a tab leaves the service running. The power button beside Docker stops the panel while keeping your containers running.
+**Keep the panel private.** It runs as your OS user and can control Docker. A local Node.js service binds to `127.0.0.1:47832` by default. Use the launcher for authenticated access. Keep the startup URL and the `.harness-panel` folder in your home directory private. Never expose the port or mount that folder in a project. Closing a tab leaves the service running. The power button beside Docker stops the panel and mobile access while keeping your containers running.
 
 **Linux** · Run `./start.sh` or `node manager.mjs web` in a graphical session with Node.js 22.20+, a running Docker Engine, Compose v2 and `xdg-open`. Use absolute Linux paths. WSL controls and the Windows model launcher are hidden. The gateway maps `host.docker.internal` to Docker's host gateway. A model listening only on the host's loopback may be unreachable. The panel API has been tested in a Linux container. Full desktop deployment was tested on Windows.
 
@@ -50,27 +50,41 @@ Use a key file outside this checkout. The manager also accepts `STRATA_API_KEY` 
 
 To use the Windows menu, run `.\Console.bat` from the same shell and choose **1**. The optional **M** action uses [start-model.ps1](start-model.ps1) to start an already prepared Strata model. Set `MODEL_ID`, `STRATA_DATA_DIR` and credentials in PowerShell, plus `STRATA_CMD` if needed. Skip **M** when the server is already running.
 
+When upgrading, finish active jobs, run `node manager.mjs build` and `node manager.mjs start`, then restart the panel server using its power button and launcher. This keeps project volumes.
+
+## Connect DSH Mobile
+
+The [DSH Mobile — Agent Remote](https://dsh.claud.ing/en/guides/connect-phone/) app uses the third-party `@dsh-mobile/mobile-remote@3.8.0` plugin bundled in the Harness image. Start the project, open **Мобильный доступ** in the local panel, select the computer's private Wi-Fi or Ethernet address and click **Включить доступ**. Choose **Показать QR-код**. On a phone on the same subnet, choose **Scan to connect** in DSH Mobile. Treat the QR as a password. It is single-use and expires after five minutes.
+
+The panel opens `mobilePort` (47833 by default) on that address only. The phone can control the project's chats and approve actions. Only the encrypted DSH Mobile protocol on `/v1/lan` passes through the gateway. The web panel, DSH web login and model endpoint remain local. Cloud relays and external push are disabled. Keep the panel server running. Closing its tab is fine. If Windows blocks the connection, check the selected network and firewall scope. The panel makes no firewall changes. If Windows blocks your phone on a trusted network, run [mobile-firewall.ps1](mobile-firewall.ps1) from an elevated PowerShell while access is enabled. Enter the phone’s Wi-Fi IPv4. Preview with `-WhatIf` and remove the persistent rule with `-Remove` before changing the port.
+
+**Выключить доступ** disconnects clients and keeps pairings. **Отозвать доступ у всех** resets all device pairings for this project. A snapshot of Harness can contain those keys. Review devices after a restore before enabling access. See the [isolation guide](docs/Isolation.en.md) for the socket path, lifecycle and test procedure.
+
+## Workspaces, files and tools
+
+- Open **Рабочие области** to create a workspace. Start a fresh chat for each task while keeping the files. Choose a generation profile and attach skills from the project registry. Upload a ZIP with a `SKILL.md` and optional supporting files. A skill supplies instructions and does not grant access.
+- Use **Файлы и папки** to browse the persistent volumes of Harness or an environment, upload inputs and download results. Distinguish files in a volume from writable host mounts which edit originals.
+- In **Программы**, inspect installed software, review requests from the agent and manage user packages or rebuilt images. Package policies guide installation workflows. Code running in a worker still has that worker's permissions.
+- Build a React and TypeScript app with Vite, ESLint, Prettier and Vitest in Node.js. The Chromium worker can preview it through a project socket. The Excel worker includes Python libraries and headless LibreOffice Calc for recalculation and PDF export. See the [Excel guide](docs/Excel.ru.md).
+
 ## How a job runs
 
 ```text
-Browser on Windows ── loopback ── Gateway ── local model API
-                                     │
-                                Unix sockets
-                                     │
-                              DeepSeek Harness
-                          /home/node/workspace
-                         ┌───────────┼───────────┬────────────┐
-                     tools/node  tools/python  tools/kali  tools/browser
-                         │           │           │            │
-                       Node.js    Python 3.11    Kali       Chromium
-                       /work        /work       /work        /work
+DSH Mobile · LAN ── /v1/lan ── gateway ── mobile.sock ┐
+Web · localhost ─────────────── gateway ── harness.sock ┴─ DeepSeek Harness
+                                                          ├─ tools/node
+                                                          ├─ tools/python
+                                                          ├─ tools/excel
+                                                          ├─ tools/kali
+                                                          └─ tools/browser
 ```
 
 | Environment | Typical work | Included tools |
 | --- | --- | --- |
 | Harness | Download sources, build and install personal utilities | Git, curl, npm, GCC, CMake, Ninja |
-| Node.js | Develop JavaScript, process JSON, build native code | Node.js 24, npm, jq, g++, make |
+| Node.js | Develop JavaScript, process JSON, build native code | Node.js 24, React, TypeScript, Vite, Vitest, jq |
 | Python | Develop and test scripts in a persistent virtual environment | pip, Ruff, Black, mypy, Pylint, pytest |
+| Excel | Workbooks, formula recalculation, PDF | openpyxl, pandas, LibreOffice Calc |
 | Browser | Navigate sites, test a form, capture a page | Chromium, Playwright |
 | Kali | Inspect files, extract PDF text, work with your own Android packages | file, Poppler, apktool, JADX, apksigner |
 
@@ -85,7 +99,7 @@ The [DeepSeek Harness plugin](runtime/environment-plugin.mjs) exposes workers in
 
 ## Using Chromium
 
-The default `browser` worker runs headless Chromium with Playwright. The agent learns its actions from the live catalog. The Browser sidebar is still a separate, user-operated view. To update an existing installation, finish active jobs, run `node manager.mjs build harness browser` and then `node manager.mjs start`.
+The default `browser` worker runs headless Chromium with Playwright. The agent learns its actions from the live catalog. The Browser sidebar is still a separate, user-operated view.
 
 ```powershell
 node manager.mjs tool browser open -- https://example.com

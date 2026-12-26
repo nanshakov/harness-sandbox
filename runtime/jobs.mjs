@@ -10,6 +10,8 @@ import { listen } from './relay.mjs'
 import { request, boxes, limit, validArgs, seconds } from './rpc.mjs'
 import { runLogged } from './joblog.mjs'
 import { cleanup, jobId, parseCleanupArgs } from './cleanup.mjs'
+import { validKey, validSession } from './space-paths.mjs'
+import { draining } from './package-policy.mjs'
 
 const socketPath = '/tmp/envtool-jobs.sock'
 export const workspace = '/home/node/workspace/'
@@ -18,8 +20,9 @@ const dir = folder + '/jobs'
 const active = s => ['queued','running','cancelling'].includes(s)
 const now = () => new Date().toISOString()
 
-export async function execute({box, tool, args, timeout, path}, id, signal) {
-  const job = {args, timeout, id, signal, size: 0}
+export async function execute({box, tool, args, timeout, path, space, sessionId}, id, signal) {
+  const job = {args, timeout, id, signal, size: 0, space, sessionId}
+  if(space && (!validKey(space) || !(await request(box,'/tools')).spaces))throw Error('Rebuild worker to enable workspaces')
   try {
     if (path) {
       const resolved = await realpath(path)
@@ -122,6 +125,9 @@ export function startScheduler(inventories) {
     }
   }
   async function dispatch({action,id,spec}) {
+    if(action==='package-state' && boxes.includes(id)){
+      return {box:id,pending:[...pending.values()].filter(item=>item.row.box===id).length}
+    }
     if (action === 'cleanup') {
       const options = parseCleanupArgs(id,spec)
       const operation = cleanupQueue.then(() => cleanup(folder,options,{pending,retries,removing}))
@@ -143,15 +149,17 @@ export function startScheduler(inventories) {
       spec = retries.get(id)
       if (!spec || removing.has(id)) throw new Error('Retry requires a recent completed job from this Harness session')
     } else if (action !== 'submit') throw new Error('Invalid job action')
-    const {box,tool,args,path,timeout} = spec
+    const {box,tool,args,path,timeout,space,sessionId} = spec
+    if(space!==undefined&&!validKey(space)||sessionId!==undefined&&!validSession(sessionId))throw Error('Invalid job context')
     if (!boxes.includes(box) || !validArgs(args) || (path !== undefined && typeof path !== 'string') ||
         (!path && args.includes('{file}')) || (timeout !== undefined && seconds(timeout) !== timeout)) throw new Error('Invalid job')
     if (!(await request(box,'/tools')).tools.includes(tool)) throw new Error('Unknown command')
     if (action === 'retry' && (retries.get(id) !== spec || removing.has(id))) {
       throw new Error('Retry requires a recent completed job from this Harness session')
     }
+    if (draining('/tmp/.harness-package-drain-'+box)) throw new Error('Worker is updating. Retry after Builder finishes.')
     if (pending.size >= L.queueJobs) throw new Error('Background queue full')
-    const row = {id:randomUUID(),box,tool,state:'queued',submittedAt:now(),exitCode:null,
+    const row = {id:randomUUID(),box,tool,space,sessionId,state:'queued',submittedAt:now(),exitCode:null,
       ...(action === 'retry' ? {retryOf:id} : {})}
     save(row)
     pending.set(row.id,{row,spec,controller:new AbortController()})
@@ -188,14 +196,14 @@ export function control(action, id, spec) {
   })
 }
 
-export function listJobs() {
+export function listJobs(matches=()=>true) {
   const rows = []
   for (const name of readdirSync(dir)) {
     const id = name.slice(0,-5)
     if (!name.endsWith('.json') || !jobId.test(id)) continue
     try {
       const row = readStatus(id)
-      if (row?.id === id) rows.push(row)
+      if (row?.id === id && matches(row)) rows.push(row)
     } catch (error) {
       if (error.code !== 'ENOENT') throw error
     }

@@ -6,11 +6,24 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { listen } from './relay.mjs'
+import { workerPath, previewName } from './space-paths.mjs'
+import { draining } from './package-policy.mjs'
+import { runLocal, decode } from './package-runner.mjs'
+import { validatePackageRequest } from './packages.mjs'
+import { listen, relay } from './relay.mjs'
 import { discover, search } from './catalog.mjs'
 import { limit, validArgs, seconds } from './rpc.mjs'
 
 const box = process.env.BOX
+const gate = '/links/tools/.harness-package-drain'
+const extra = ['/work/bin','/work/packages/bin','/work/packages/pip/bin']
+process.env.PATH += ':' + extra.join(':')
+const proxy = {}
+if (process.env.BOX_PACKAGE_PROXY) {
+  relay({host:'127.0.0.1', port:8138}, process.env.BOX_PACKAGE_PROXY)
+  proxy.HTTPS_PROXY = proxy.https_proxy = 'http://127.0.0.1:8138'
+  proxy.NO_PROXY = proxy.no_proxy = 'localhost,127.0.0.1'
+}
 await mkdir('/work/.home', { recursive: true, mode: 0o700 })
 await mkdir('/work/.tmp', { recursive: true, mode: 0o700 })
 const python = process.env.VIRTUAL_ENV === '/work/.venv'
@@ -20,7 +33,9 @@ const pythonEnv = python ? {
   PIP_DISABLE_PIP_VERSION_CHECK: process.env.PIP_DISABLE_PIP_VERSION_CHECK,
 } : {}
 // pip installs and removes entry points in the persistent virtual environment.
-const binVersion = () => python ? statSync('/work/.venv/bin', { throwIfNoEntry: false })?.mtimeMs : null
+const binVersion = () => [...extra,'/work/.venv/bin'].map(dir => {
+  try { return statSync(dir)?.mtimeMs } catch { return '' }
+}).join(':')
 let stamp = binVersion()
 let catalog = discover()
 const defaultSeconds = L.toolSeconds
@@ -33,10 +48,11 @@ function emit(res, record) {
   })
 }
 
-async function execute(path, args, cwd, timeoutSeconds, res) {
+async function execute(path, args, cwd, timeoutSeconds, res, work) {
   const child = spawn(path, args, {
-    cwd: '/work', shell: false, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { PATH: process.env.PATH, LANG: 'C.UTF-8', HOME: '/work/.home', TMPDIR: cwd, ...pythonEnv },
+    cwd: work, shell: false, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { PATH: process.env.PATH, LANG: 'C.UTF-8', HOME: '/work/.home', TMPDIR: cwd, HARNESS_WORK_DIR:work, ...pythonEnv, ...proxy,
+      ...(process.env.BOX_WEB_PREVIEW==='1' ? {HARNESS_PREVIEW_SOCKET:'/links/preview/'+previewName(work)} : {}) },
   })
   let reason
   let stopped = false
@@ -85,11 +101,32 @@ async function execute(path, args, cwd, timeoutSeconds, res) {
   }
 }
 
-let busy = 0
+let busy = 0, changing = false
 const server = http.createServer({ requestTimeout: L.uploadSeconds * 1000, maxHeaderSize: 16384 + L.argKiB * 2048 }, async (req, res) => {
   function send(status, value) {
     res.writeHead(status, { 'content-type': 'application/json', connection: 'close' })
     res.end(JSON.stringify({ box, ...value }))
+  }
+  if (req.method === 'GET' && req.url === '/busy') return send(200, { busy, draining: draining(gate) })
+  if (req.method === 'POST' && (changing || draining(gate))) return send(429, {error:'worker busy or being updated'})
+  if (req.method === 'POST' && req.url === '/packages') {
+    let data,actor
+    try {
+      const [encoded,source] = decode(req.headers['x-envtool-argv'])
+      actor = source === 'agent' ? 'agent' : 'user'
+      data = validatePackageRequest(decode(encoded), L)
+      if (data.box !== box || req.headers['content-length'] !== '0') throw Error('wrong worker')
+    } catch { return send(400, {error:'invalid package request'}) }
+    const change = !['list','refresh'].includes(data.action)
+    if (busy >= L.parallelJobs || (busy && change)) return send(429, {error:'worker busy'})
+    busy++
+    if (change) changing = true
+    try {
+      const reply = await runLocal(data, actor)
+      if (data.action !== 'list') { catalog = discover(); stamp = binVersion() }
+      return send(200, reply)
+    } catch (e) { return send(400, {error:e.message}) }
+    finally { busy--; if (change) changing = false }
   }
   const version = binVersion()
   if (stamp !== version) {
@@ -98,7 +135,7 @@ const server = http.createServer({ requestTimeout: L.uploadSeconds * 1000, maxHe
   }
   const { names, tools, featured } = catalog
   if (req.method === 'GET') {
-    if (req.url === '/tools') return send(200, { count: names.length, tools: names, featured, limit, timeoutSeconds: defaultSeconds,
+    if (req.url === '/tools') return send(200, { spaces:true, profile:process.env.BOX_PROFILE, count: names.length, tools: names, featured, limit, timeoutSeconds: defaultSeconds,
       ...(python ? { venv: '/work/.venv', pypi: process.env.PYPI_RELAY === '1' } : {}),
     })
     if (req.url.startsWith('/tools?q=')) {
@@ -115,8 +152,9 @@ const server = http.createServer({ requestTimeout: L.uploadSeconds * 1000, maxHe
   const size = Number(req.headers['content-length'])
   if (size > limit) return send(413, { error: 'file exceeds ' + L.uploadMiB + ' MiB' })
   const mode = req.headers['x-envtool-file']
-  let args, timeoutSeconds
+  let args, timeoutSeconds, work
   try {
+    work = workerPath(req.headers['x-envtool-space'])
     timeoutSeconds = seconds(req.headers['x-envtool-timeout'] ?? defaultSeconds)
     args = JSON.parse(Buffer.from(req.headers['x-envtool-argv'], 'base64url').toString())
   } catch { return send(400, { error: 'invalid argv or timeout' }) }
@@ -136,10 +174,10 @@ const server = http.createServer({ requestTimeout: L.uploadSeconds * 1000, maxHe
     } else req.resume()
     if (res.destroyed) return
     const started = Date.now()
-    const metadata = { id: randomUUID(), box, tool, startedAt: new Date(started).toISOString(), timeoutSeconds }
+    const metadata = { id: randomUUID(), box, tool, cwd:work, startedAt: new Date(started).toISOString(), timeoutSeconds }
     res.writeHead(200, { 'content-type': 'application/x-ndjson', connection: 'close' })
     await emit(res, { start: metadata })
-    const result = await execute(tools.get(tool).path, args, dir, timeoutSeconds, res)
+    const result = await execute(tools.get(tool).path, args, dir, timeoutSeconds, res, work)
     result.durationMs = Date.now() - started
     console.log(JSON.stringify({ ...metadata, ...result }))
     if (!res.destroyed) res.end(JSON.stringify({ end: result }) + '\n')

@@ -37,7 +37,9 @@ export function discover() {
     try { dir = realpathSync(entry) } catch { continue }
     if (dirs.has(dir)) continue
     dirs.add(dir)
-    for (const name of readdirSync(dir).sort()) {
+    let entries
+    try { entries = readdirSync(dir) } catch { continue }
+    for (const name of entries.sort()) {
       if (tools.has(name) || !/^[a-zA-Z0-9_+][a-zA-Z0-9_.+-]{0,254}$/.test(name)) continue
       const path = join(dir, name)
       let target
@@ -51,6 +53,12 @@ export function discover() {
       tools.set(name, { name, path, ...meta })
       if (requested.has(meta?.package) || dir.startsWith('/usr/local/')) featured.push(name)
     }
+  }
+  // The template is a library bundle, not a Debian package. Expose its
+  // capabilities to agents searching for a framework instead of a binary.
+  if (tools.get('web-init')?.path==='/usr/local/bin/web-init'){
+    tools.get('web-init').description='web-init NAME · React, TypeScript, Vite, Fastify API, ESLint, Prettier, Vitest, jsdom and Testing Library. Offline starter in a new directory.'
+    if (tools.has('web-preview')) tools.get('web-preview').description='web-preview DIST · Serve a built site on the workspace Unix socket for Chromium. Run in background.'
   }
   const names = [...tools.keys()].sort()
   return { tools, names, featured: featured.sort() }
