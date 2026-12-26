@@ -16,3 +16,7 @@ python docs/render.py
 The build reads [GUIDE.ru.md](../GUIDE.ru.md), [Isolation.ru.md](Isolation.ru.md), [Isolation.en.md](Isolation.en.md), [Excel and Calc](Excel.ru.md), the prompt translation, limits and [ROADMAP.md](../ROADMAP.md). The same command builds the filterable [roadmap](../Roadmap.html) for offline use. It needs no Docker engine, model or credentials. Subsequent builds work offline with the dependencies installed. Keep the bundle in the ignored `.local` directory.
 
 Edit the Mermaid fences in Markdown. Keep the isolation captions in [render.py](render.py) in diagram order. Use accTitle and accDescr in GUIDE.ru.md. The build also renders [Excel.html](../Excel.html). [diagrams.cjs](diagrams.cjs) renders the embedded images. [reader.js](reader.js) runs the viewer. Rebuild and commit the updated HTML along with the sources. Test both languages with the network disabled before trying the CDN button.
+
+## Interface screenshots
+
+Use the running panel with a disposable project and synthetic data. Capture only the relevant controls. Exclude credentials, local network addresses, QR codes, private paths and chat data. Store PNGs under `docs/screenshots/`. Add a separate Markdown paragraph such as `![Caption](docs/screenshots/overview.png)` to `GUIDE.ru.md`. Use lowercase ASCII names with hyphens and one occurrence per file. The renderer embeds the images and viewer in Guide.html. Check zoom, Escape and printing offline. The HTML file can be distributed on its own.

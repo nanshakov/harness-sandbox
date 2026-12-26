@@ -8,6 +8,7 @@ import re
 from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
+from screenshots import embed_screenshots
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -204,6 +205,8 @@ def render(markdown, output, lang, titles=None):
     html_page = (page.replace("@@LANG@@", lang).replace("@@TITLE@@", html.escape(title))
                  .replace("@@TOC@@", "Содержание" if lang == "ru" else "Contents").replace("@@NOTE@@", note)
                  .replace("@@NAV@@", "\n".join(nav)).replace("@@MAIN@@", content).replace("@@VIEWER@@", viewer))
+    if output.name == "Guide.html":
+        html_page = embed_screenshots(html_page)
     output.write_text(html_page, encoding="utf-8", newline="\n")
     print(f"{output.name} - {len(nav)} sections - {len(links)} links - {len(titles or [])} diagrams")
 
