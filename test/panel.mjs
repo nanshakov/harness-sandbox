@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -13,6 +13,7 @@ writeFileSync(process.env.BOX_NETWORK,JSON.stringify({mode:'off',domains:[]}))
 writeFileSync(process.env.BOX_COOKIE_FILE,JSON.stringify({lab:{example:{cookies:[{name:'a',value:'synthetic'}]}}}))
 const {startPanel}=await import('../panel/server.mjs')
 const {toolServices}=await import('../environments.mjs')
+const {builderInfo}=await import('../builder/manager.mjs')
 const {server,url,token}=await startPanel(0)
 const origin=new URL(url).origin
 const request=(action,data={},headers={})=>fetch(url+'api',{method:'POST',
@@ -25,6 +26,7 @@ async function ok(action,data){
   return value
 }
 try{
+  assert.equal((await builderInfo('lab','harness')).systemSupported,false)
   assert.equal(server.address().address,'127.0.0.1')
   assert.equal((await fetch(url)).status,200)
   assert.equal((await fetch(url+'browser-cookies.local.json')).status,404)
@@ -37,6 +39,16 @@ try{
     ['powershell',{confirm:true}],['status',{project:'x;other'}],
     ['run',{confirm:true,box:'node',command:'not a command',timeout:'',args:[]}],
   ]) assert.equal((await request(action,data)).status,400)
+  const browse={path:tmp,mode:'either',initial:true,filter:'вход'}
+  mkdirSync(join(tmp,'Вход 1'))
+  writeFileSync(join(tmp,'Вход.txt'),'content')
+  assert.equal((await request('listPaths',browse,{authorization:''})).status,403)
+  assert.equal((await request('listPaths',{...browse,path:'relative'})).status,400)
+  const paths=await ok('listPaths',browse)
+  assert.deepEqual(paths.entries,[{name:'Вход 1',kind:'dir'},{name:'Вход.txt',kind:'file'}])
+  assert.equal((await ok('listPaths',{...browse,initial:false,mode:'directory'})).total,1)
+  assert.equal((await ok('listPaths',{...browse,initial:false,page:1})).entries.length,0)
+  assert.equal((await ok('listPaths',{...browse,path:join(tmp,'Вход.txt')})).path,tmp)
   assert.deepEqual(await ok('blocks'),['example'])
   const route=await ok('settings',{key:'routing'})
   assert.equal(route.value,false)

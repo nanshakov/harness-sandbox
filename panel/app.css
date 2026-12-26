@@ -485,3 +485,38 @@ dialog progress{width:100%;accent-color:var(--accent)}
 .mobile-grid select{width:100%;text-overflow:ellipsis}
 .mobile-address{display:block;font:600 20px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
 .mobile-qr{display:block;margin:auto;width:min(100%,360px,48vh);aspect-ratio:1}
+/* Directory chooser shared by host paths and container build sources. */
+.path-field{display:flex;align-items:center;gap:8px;min-width:0}
+label+.path-field{margin-top:6px}
+.path-field input{flex:1}
+.browse-path{flex:none}
+.mount .path-field,.inline>.path-field{flex:2 1 270px}
+.mount input.grow,.mount select.grow{flex:1 1 125px;width:auto;min-width:0}
+dialog.path-picker{padding:21px 23px}
+.path-picker .pick-places,.pick-location,.pick-tools,.pick-pages{display:flex;align-items:center;gap:8px;min-width:0}
+.pick-places{margin:14px 0 10px;flex-wrap:wrap}
+.pick-places button,.pick-pages button{padding:5px 10px;min-height:32px;white-space:nowrap;flex-shrink:0}
+.pick-places button[aria-current=true]{color:var(--accent);background:var(--soft);border-color:transparent}
+.pick-location{border-radius:8px;background:var(--bg);padding:5px 10px 5px 5px}
+.pick-location button{min-height:32px;flex-shrink:0;padding:5px 10px}
+.pick-location code{white-space:pre-wrap;overflow-wrap:anywhere;max-height:70px;overflow:auto;font-size:13px}
+.pick-tools{margin:12px 0}
+.pick-tools label{display:flex;align-items:center;gap:5px;flex:none}
+.pick-tools [type=checkbox]{width:auto;margin:0}
+.pick-list{height:clamp(140px,34vh,330px);overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px;overscroll-behavior:contain}
+.pick-list button{display:flex;justify-content:flex-start;border:0;text-align:left;width:100%;padding:8px 10px;overflow-wrap:anywhere}
+.pick-list svg{flex:none;color:var(--accent)}
+.pick-pages{min-height:32px;margin-top:8px;font-size:13px;flex-wrap:wrap}
+.pick-name{margin:10px 0}
+@media(max-width:690px){
+ .mount{display:grid;grid-template-columns:1fr 1fr auto}
+ .mount .path-field{grid-column:1/-1}
+ .inline>.path-field{flex-basis:100%}
+ dialog.path-picker{padding:16px}
+ .pick-pages .grow{flex-basis:100%}
+ .path-picker .pick-places{gap:5px}
+ .pick-places button{padding:4px 7px}
+ .pick-places button[data-value] svg{display:none}
+ .path-picker .actions{margin-top:10px}
+ .pick-location code{max-height:53px}
+}

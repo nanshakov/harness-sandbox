@@ -43,7 +43,7 @@ function stateEntry(data, service) {
 }
 
 function revision(ref, scope) {
-  return ref?.target === scope.target && typeof ref.image === 'string' && ref.image.startsWith(scope.prefix) &&
+  return !!ref && ref.target === scope.target && typeof ref.image === 'string' && ref.image.startsWith(scope.prefix) &&
     revisionId.test(ref.image.slice(scope.prefix.length)) && typeof ref.id === 'string' && imageId.test(ref.id) &&
     Array.isArray(ref.packages) && ref.packages.every(name => typeof name === 'string' && packagePattern.test(name))
 }

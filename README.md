@@ -62,6 +62,8 @@ The panel opens `mobilePort` (47833 by default) on that address only. The phone 
 
 ## Workspaces, files and tools
 
+Use **Обзор** (Browse) to choose a file or folder for one-time imports and mounts, or a directory for snapshot storage, import and export. Export proposes a new subfolder under the selected parent. For builds, browse the chosen environment's workspace. The picker only fills in the path. Review it before applying the action. Manual input remains available.
+
 - Open **Рабочие области** to create a workspace. Start a fresh chat for each task while keeping the files. Choose a generation profile and attach skills from the project registry. Upload a ZIP with a `SKILL.md` and optional supporting files. A skill supplies instructions and does not grant access.
 - Use **Файлы и папки** to browse the persistent volumes of Harness or an environment, upload inputs and download results. Distinguish files in a volume from writable host mounts which edit originals.
 - In **Программы**, inspect installed software, review requests from the agent and manage user packages or rebuilt images. Package policies guide installation workflows. Code running in a worker still has that worker's permissions.

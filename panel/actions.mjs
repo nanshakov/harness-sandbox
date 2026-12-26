@@ -278,6 +278,7 @@ export async function dispatch({project,action,...data},stop,mobile) {
   ensure(projectPattern.test(string(project)),'В имени проекта допустимы a-z, 0-9 и дефис, до 32 символов')
   if (sensitive.includes(action)) ensure(data.confirm===true,'Подтвердите действие')
   switch(action) {
+    case 'listPaths': return (await import('./paths.mjs')).listPaths(data)
     case 'mobile': return mobile.handle(project,name(project),data)
     case 'spaces': {
       ensure(data.input && ['list','create','chat','profile','skill','version','revoke','inspect','inbox'].includes(data.input.action))

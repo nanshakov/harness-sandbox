@@ -98,6 +98,8 @@ The [scheduler](../runtime/jobs.mjs) owns the worker connection for background c
 
 ### Local administration
 
+The authenticated [path picker](../panel/paths.mjs) can list local directory and file names accessible to the panel's OS account. The listing endpoint returns names and directory navigation metadata. It does not read file contents or create directories. Choosing a path fills a form. Imports, exports, storage configuration and mounts use their own actions and validation. The build source picker uses the selected container volume and returns a relative path.
+
 The [control panel](../panel/server.mjs) runs on the host as your OS user. It listens on 127.0.0.1:47832 by default, independently of the Docker gateway. The launcher passes a random session key in a URL fragment. The tab removes the fragment and keeps the key in session storage. The API checks the host, origin and bearer token. Don't share the launch URL, expose the port or mount the user's .harness-panel directory.
 
 The [action dispatcher](../panel/actions.mjs) runs predefined commands without a host shell. Access still grants substantial control over Docker, host imports, writable mounts and project configuration. A separate [cleanup routine](../runtime/cleanup.mjs) removes completed records from the selected project after confirmation. The panel retains its own operation history in memory, which you can clear separately. Neither action removes saved page captures, cookies or chat data.

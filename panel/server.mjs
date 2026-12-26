@@ -18,6 +18,7 @@ const resources=new Map([
   ['/snapshot-ui.js',['snapshot-ui.js','text/javascript']],
   ['/mobile-ui.js',['mobile-ui.js','text/javascript']],
   ['/spaces-ui.js',['spaces-ui.js','text/javascript']],
+  ['/picker-ui.js',['picker-ui.js','text/javascript']],
   ['/files-ui.js',['files-ui.js','text/javascript']],
   ['/icons.svg',['icons.svg','image/svg+xml']],['/stack.svg',['stack.svg','image/svg+xml']],
   ['/Excel.html',['../Excel.html','text/html']],

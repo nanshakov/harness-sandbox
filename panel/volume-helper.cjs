@@ -24,7 +24,7 @@ async function run(){
   }
   if(action==='list'){
     const rows = fs.readdirSync(dir(),{withFileTypes:true})
-      .filter(e=>!invalid(e.name) && (!args.workspace || !['host','tools'].includes(e.name)) &&
+      .filter(e=>(!args.directories || e.isDirectory()) && !invalid(e.name) && (!args.workspace || !['host','tools'].includes(e.name)) &&
         (args.hidden || !e.name.startsWith('.')) && e.name.toLowerCase().includes(args.filter))
       .sort((a,b)=>Number(b.isDirectory())-Number(a.isDirectory()) || a.name.localeCompare(b.name,'ru',{numeric:true}))
     const start = args.page * args.rows

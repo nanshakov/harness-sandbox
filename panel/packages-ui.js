@@ -36,7 +36,7 @@ const tabs = { inventory: 'Установлено', requests: 'Запросы а
 const pageSize = 25
 const formatNames = packages => Array.isArray(packages) ? packages.join(', ') : packages || ''
 
-export function packagePanel({ page, modal, esc, ico, btn, opt, tag, hint, blank, bytes, label, date, api, run, dialog, error, close, notice, refresh, isDialog }) {
+export function packagePanel({ browse = () => '', page, modal, esc, ico, btn, opt, tag, hint, blank, bytes, label, date, api, run, dialog, error, close, notice, refresh, isDialog }) {
   let project, data, box = 'harness', tab = 'inventory', query = '', scope = 'all', offset = 0
   let historyRows = []
   const boxTitle = name => environmentNames[name] || label(name)
@@ -279,8 +279,8 @@ export function packagePanel({ page, modal, esc, ico, btn, opt, tag, hint, blank
         '"></label><label class="field">Имя файла<input name="filename" placeholder="Из ссылки, если оставить пустым" value="' + esc(preset.filename || '') +
         '"></label><label class="program-check field"><input name="executable" type="checkbox"' + (preset.executable ? ' checked' : '') + '> Сделать файл исполняемым</label>'
     } else {
-      fields = '<label>Папка исходников<input name="source" placeholder="src/my-tool" required value="' + esc(preset.source || '') +
-        '"></label><div class="program-form-columns field"><label>Система сборки<select name="system">' +
+      fields = '<label for="build-source">Папка исходников</label><div class="path-field"><input id="build-source" name="source" placeholder="src/my-tool" required value="' + esc(preset.source || '') +
+        '">' + browse('source', box) + '</div><div class="program-form-columns field"><label>Система сборки<select name="system">' +
         Object.entries(systemNames).map(([key, name]) => opt(key, name, preset.system)).join('') +
         '</select></label><label>Имя команды<input name="name" required placeholder="my-tool" value="' + esc(preset.name || '') + '"></label></div>' +
         hint('Путь указывается относительно рабочей папки выбранного окружения.')

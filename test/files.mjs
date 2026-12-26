@@ -58,6 +58,8 @@ try{
   await response.arrayBuffer()
   assert.equal((await get()).status,400)
   await success(await call('mkdir',{parts:['workspace','Новая папка']}))
+  const folders=await success(await call('list',{directories:true}))
+  assert.deepEqual(folders.entries.map(e=>e.name),['Новая папка'])
   assert.equal((await upload('report.txt','conflict')).status,400)
   await success(await upload('Данные 1.bin',new Uint8Array(1024*1024)))
   await success(await upload('empty.txt',''))

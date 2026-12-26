@@ -9,7 +9,7 @@ const options = {chats:'Чаты',history:'История вызовов и за
 const byNewest = (a,b) => b.created.localeCompare(a.created)
 const date = value => new Date(value).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})
 
-export function snapshotPanel({page,modal,esc,ico,btn,tag,hint,blank,bytes,label,api,run,dialog,error,confirmAction,isDialog}) {
+export function snapshotPanel({browse=()=>'',page,modal,esc,ico,btn,tag,hint,blank,bytes,label,api,run,dialog,error,confirmAction,isDialog}) {
  let data, state, mode='tree', html=''
  const closedScopes=new Set()
  const closedBranches=new Set()
@@ -22,7 +22,8 @@ export function snapshotPanel({page,modal,esc,ico,btn,tag,hint,blank,bytes,label
  const badges = item => (current(item)?badge('Текущий','circle-check','current'):'')+
   (item.protected?badge('Защищён','shield-check','protected'):'')
  const check = (key,title,checked=false) => '<label class="snapshot-check"><input type="checkbox" name="'+key+'" '+(checked?'checked':'')+'><span>'+esc(title)+'</span></label>'
- const pathInput = (title,value='',placeholder='') => '<label class="field">'+esc(title)+'<input name="path" required value="'+esc(value)+'" placeholder="'+esc(placeholder)+'" spellcheck="false"></label>'
+ const pathInput = (mode,title,value='',placeholder='') => '<div class="field"><label for="snapshot-path">'+esc(title)+'</label>'+
+  '<div class="path-field"><input id="snapshot-path" name="path" required value="'+esc(value)+'" placeholder="'+esc(placeholder)+'" spellcheck="false">'+browse(mode)+'</div></div>'
 
  function form(title,body,submit,handler,danger=false) {
   const seq=dialog(title,'<form id="snapshot-form">'+body+'<div class="actions">'+btn('Отмена','close')+
@@ -247,11 +248,11 @@ export function snapshotPanel({page,modal,esc,ico,btn,tag,hint,blank,bytes,label
   switch(action){
    case 'mode':mode=value;return render(data,state)
    case 'storage':return form('Папка хранилища',hint('Путь на хосте применяется ко всем проектам. Изменение пути переключает хранилище.')+
-    pathInput('Абсолютный путь',data.path??'',state.windows?'D:\\HarnessSnapshots':'/srv/harness-snapshots'),'Сохранить',
+    pathInput('storage','Абсолютный путь',data.path??'',state.windows?'D:\\HarnessSnapshots':'/srv/harness-snapshots'),'Сохранить',
     fields=>run('snapshotStorage',{path:fields.get('path')}))
    case 'create':return create()
    case 'import':return form('Импортировать снапшот',hint('Укажите папку экспорта на хосте. Импортируйте снапшоты из доверенных источников.')+
-    pathInput('Абсолютный путь к папке экспорта'),'Импортировать',fields=>run('snapshotImport',{path:fields.get('path')}))
+    pathInput('directory','Абсолютный путь к папке экспорта'),'Импортировать',fields=>run('snapshotImport',{path:fields.get('path')}))
    case 'policy':return policy()
    case 'prune':return prune()
    case 'pruneApply':return confirmAction('Очистить снапшоты','Подтвердите удаление снапшотов по сохранённым правилам хранения.',()=>run('snapshotPrune'),true)
@@ -270,8 +271,8 @@ export function snapshotPanel({page,modal,esc,ico,btn,tag,hint,blank,bytes,label
    case 'clone':return form('Клонировать «'+item.name+'»',hint('Для копии будут созданы тома нового проекта. Вы сможете выбрать и запустить его отдельно.')+
     '<label class="field">Имя нового проекта<input name="project" required maxlength="32" pattern="[a-z0-9][a-z0-9\\-]{0,31}" placeholder="demo-copy" spellcheck="false"></label>',
     'Клонировать',fields=>run('snapshotClone',{id:item.id,targetProject:fields.get('project')}))
-   case 'export':return form('Экспортировать «'+item.name+'»',hint('Укажите путь к новой папке на хосте.')+
-    pathInput('Абсолютный путь к новой папке'),'Экспортировать',fields=>run('snapshotExport',{id:item.id,path:fields.get('path')}))
+   case 'export':return form('Экспортировать «'+item.name+'»',hint('Выберите место для экспорта. Новая подпапка будет создана при экспорте.')+
+    pathInput('export','Абсолютный путь к новой папке'),'Экспортировать',fields=>run('snapshotExport',{id:item.id,path:fields.get('path')}))
    case 'protect':{
     const apply=()=>run('snapshotProtect',{id:item.id,protected:!item.protected})
     return item.protected?confirmAction('Снять защиту снапшота','К снапшоту снова будут применяться правила удаления.',apply):apply()

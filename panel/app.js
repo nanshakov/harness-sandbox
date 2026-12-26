@@ -2,6 +2,7 @@
 // Keep its other views and in-memory operation log accessible until it is restarted.
 const {snapshotPanel,snapshotActions}=await import('/snapshot-ui.js').catch(()=>({}))
 const {mobilePanel}=await import('/mobile-ui.js').catch(()=>({}))
+const {pathPicker}=await import('/picker-ui.js').catch(()=>({}))
 const {spacePanel}=await import('/spaces-ui.js').catch(()=>({}))
 let fileStart,jobFilter={}
 const {filePanel}=await import('/files-ui.js').catch(()=>({}))
@@ -35,8 +36,8 @@ if(location.hash.length>1){
 const token=sessionStorage.getItem('panelKey')
 let project=localStorage.getItem('project')||'default'
 let view='home',state,seq=0,timer,toastTimer,dialogSeq=0,tab='network',selected='node',saved,historyRows=[]
-async function api(action,data={}){
- const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({project,action,...data})})
+async function api(action,data={},endpoint='/api'){
+ const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({project,action,...data})})
  const v=await res.json()
  if(!res.ok)throw Error(v.error||'Ошибка запроса')
  return v
@@ -215,11 +216,11 @@ function settings(){
  return '<div class="tabs">'+Object.keys(tabs).map(k=>btn(tabs[k],'tab','',k===tab?'active':'',k)).join('')+'</div><div class="card pad" id="settings"></div>'
 }
 function mounts(list){
- return list.map((m,i)=>'<div class="row field mount"><input class="grow" aria-label="Путь" placeholder="Абсолютный путь" value="'+esc(m.source)+'"><input class="grow" aria-label="Имя внутри host" placeholder="Имя внутри host" value="'+esc(m.as)+'"><select class="grow" aria-label="Режим">'+opt('ro','Только чтение',m.mode)+opt('rw','Чтение и запись',m.mode)+'</select>'+ib('Убрать подключение','unmount','trash-2')+'</div>').join('')
+ return list.map((m,i)=>'<div class="row field mount"><div class="path-field"><input aria-label="Путь" placeholder="Абсолютный путь" value="'+esc(m.source)+'">'+browse('either')+'</div><input class="grow" aria-label="Имя внутри host" placeholder="Имя внутри host" value="'+esc(m.as)+'"><select class="grow" aria-label="Режим">'+opt('ro','Только чтение',m.mode)+opt('rw','Чтение и запись',m.mode)+'</select>'+ib('Убрать подключение','unmount','trash-2')+'</div>').join('')
 }
 function filesPage(){
- return '<div class="gap"><div id="explorer"></div><details class="card pad" '+(filePanel?'':'open')+'><summary>Импорт и подключения с компьютера</summary><div class="gap field"><div><h2>Разовый импорт</h2>'+hint('Введите полный путь на компьютере, где запущена панель. Каталог передаётся вместе со скрытыми файлами. Выбирайте только данные, доступные агенту.')+
- '<div class="inline"><input aria-label="Путь для импорта" id="path" placeholder="'+(state.windows?'D:\\projects\\demo':'/home/user/demo')+'">'+btn('Импортировать','import','folder-input','primary')+'</div></div><div id="settings"></div></div></details></div>'
+ return '<div class="gap"><div id="explorer"></div><details class="card pad" '+(filePanel?'':'open')+'><summary>Импорт и подключения с компьютера</summary><div class="gap field"><div><h2>Разовый импорт</h2>'+hint('Выберите файл или папку на компьютере, где запущена панель, или вставьте полный путь. Каталог передаётся вместе со скрытыми файлами. Выбирайте только данные, доступные агенту.')+
+ '<div class="inline"><div class="path-field"><input aria-label="Путь для импорта" id="path" placeholder="'+(state.windows?'D:\\projects\\demo':'/home/user/demo')+'">'+browse('either')+'</div>'+btn('Импортировать','import','folder-input','primary')+'</div></div><div id="settings"></div></div></details></div>'
 }
 async function loadSettings(key,n){
  const response=await api('settings',{key})
@@ -433,6 +434,7 @@ function request(action,data={},text=prompts[action]){
 }
 async function click(action,val,el){
  if(action==='allJobs')return go(view)
+ if(action==='browse')return picker.open(el)
  if(action.startsWith('phone:'))return mobile.click(action.slice(6),el)
  if(action.startsWith('space:'))return spaces.click(action.slice(6),val)
  if(action.startsWith('snap:'))return snapshots.click(action.slice(5),val)
@@ -492,10 +494,12 @@ async function click(action,val,el){
  }
 }
 Object.assign(actions,{browserAction:'Chromium',stdout:'Стандартный вывод',stderr:'Ошибки задания'},snapshotActions,packageActions)
-const snapshots=snapshotPanel?.({page,modal,esc,ico,btn,tag,hint,blank,bytes,label,api,run,dialog,error,confirmAction,isDialog:n=>n===dialogSeq})
+const picker=pathPicker?.({api,esc,ico,btn})
+const browse=(...args)=>picker?.button(...args)??''
+const snapshots=snapshotPanel?.({browse,page,modal,esc,ico,btn,tag,hint,blank,bytes,label,api,run,dialog,error,confirmAction,isDialog:n=>n===dialogSeq})
 const mobile=mobilePanel?.({page,modal,esc,btn,opt,tag,hint,date,section,api,dialog,close,notice,go,confirmAction,isDialog:n=>n===dialogSeq})
 const spaces=spacePanel?.({page,modal,esc,ico,btn,opt,tag,hint,section,blank,label,api,token,dialog,error,close,notice,go,confirmAction,isDialog:n=>n===dialogSeq})
-const programs=packagePanel?.({page,modal,esc,ico,btn,opt,tag,hint,blank,bytes,label,date,api,run,dialog,error,close,notice,refresh:reuse=>refresh(true,reuse),isDialog:n=>n===dialogSeq})
+const programs=packagePanel?.({browse,page,modal,esc,ico,btn,opt,tag,hint,blank,bytes,label,date,api,run,dialog,error,close,notice,refresh:reuse=>refresh(true,reuse),isDialog:n=>n===dialogSeq})
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-do]')
  if(!el||el.disabled)return

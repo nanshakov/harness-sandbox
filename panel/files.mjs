@@ -38,7 +38,7 @@ async function execute(data,action,L,req,res,signal){
     const {page=0,filter='',hidden=false}=data
     check(Number.isSafeInteger(page) && page>=0 && typeof hidden==='boolean' &&
       typeof filter==='string' && filter.length<=255)
-    Object.assign(options,{page,filter:filter.toLowerCase(),hidden,rows:L.filePageRows})
+    Object.assign(options,{page,filter:filter.toLowerCase(),hidden,rows:L.filePageRows,directories:data.directories===true})
   }
   if(action==='upload'){
     const length=Number(req.headers['content-length'])
