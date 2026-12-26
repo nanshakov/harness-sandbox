@@ -2,7 +2,7 @@ export function spacePanel(ui){
   const {page,esc,btn,opt,tag,hint,section,blank,label,api,token,dialog,close,notice,go,error,confirmAction,isDialog}=ui
   const $=s=>document.querySelector(s)
   const button=(text,action,icon='',cls='',value='')=>btn(text,'space:'+action,icon,cls,value)
-  const profileName=p=>typeof p==='object'?'Свой профиль':({default:'Как в модели',code:'Код',dialog:'Диалог',stories:'Диалог',auto:'Наследовать'})[p]
+  const profileName=p=>typeof p==='object'?'Свой профиль':({default:'Как в модели',code:'Код',dialog:'Диалог',auto:'Наследовать'})[p]
   const profileLabel={temperature:'Температура',top_p:'Top P',top_k:'Top K',min_p:'Min P',repetition_penalty:'Штраф за повторение',presence_penalty:'Штраф за присутствие',frequency_penalty:'Частотный штраф'}
   let project,d,key,sessionId,tab='chats',live,busy=false
   const store=()=>localStorage.setItem('ws:'+project,key)

@@ -3,13 +3,18 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { networkInterfaces } from 'node:os'
 import { networkPolicy } from './runtime/network.mjs'
-import { state } from './snapshots/state.mjs'
+import { enableRouting, routingEnabled } from './routing.mjs'
+import { creationBases, workerName } from './runtime/packages.mjs'
+import { applyVolumes, state } from './snapshots/state.mjs'
 import { policies } from './package-settings.mjs'
 
 export function readNetwork() {
   const file = resolve(import.meta.dirname, process.env.BOX_NETWORK || 'network.json')
   return networkPolicy(JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')))
 }
+
+const builderTargets = creationBases.map(base => base + '-worker')
+const workerTargets = [...builderTargets, 'kali-worker', 'browser-worker']
 
 export function environments(project) {
   const path = resolve(import.meta.dirname, process.env.BOX_ENVIRONMENTS || 'environments.json')
@@ -47,12 +52,11 @@ export function toolServices(table, L = readLimits(), policy = readNetwork()) {
   const harness = { ...resources(L, 'harness'), depends_on: {}, volumes: [] }
   harness.environment.TOOL_BOXES = names.join(',')
   harness.environment.BOX_APT_TARGETS = names.filter(box =>
-    ['node-worker','python-worker','excel-worker','office-worker','media-worker'].includes(table[box]?.target)).join(',')
+    builderTargets.includes(table[box]?.target)).join(',')
   const services = { harness, gateway: resources(L, 'gateway') }
   const volumes = {}
   for (const [box, options] of Object.entries(table)) {
-    if (!/^[a-z][a-z0-9-]{0,30}$/.test(box) ||
-      ['harness', 'gateway', 'list', 'search', 'info', 'history', 'logs', 'help', 'boxes', 'run', 'jobs', 'status', 'wait', 'retry', 'cancel', 'cleanup'].includes(box) ||
+    if (!workerName(box) ||
       !options || typeof options !== 'object' || Array.isArray(options) ||
       Object.keys(options).filter(key => key !== 'pypi').length !== 1 ||
       ('pypi' in options && (!['python-worker','excel-worker'].includes(options.target) || typeof options.pypi !== 'boolean'))) {
@@ -60,7 +64,7 @@ export function toolServices(table, L = readLimits(), policy = readNetwork()) {
     }
     const { target, image } = options
     let build
-    if (typeof target === 'string' && ['node-worker','kali-worker','python-worker','browser-worker','excel-worker','office-worker','media-worker'].includes(target)) {
+    if (typeof target === 'string' && workerTargets.includes(target)) {
       build = { context: '.', target }
     } else if (typeof image === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9.:_/@-]+$/.test(image)) {
       build = { context: '.', target: 'external-worker', args: { TOOL_BASE: image } }
@@ -174,5 +178,14 @@ export function projectServices(project,table=environments(project),added=state(
     }else continue
     service.depends_on={gateway:{condition:'service_started'}}
   }
+  return graph
+}
+
+// Both CLI startup and Builder must attach the same project volumes, mounts and routing.
+export function composePlan(project, {action='up', table=environments(project), additions, mounts} = {}) {
+  const graph = projectServices(project, table, additions)
+  if (['up','config'].includes(action) && routingEnabled(project)) enableRouting(graph,table)
+  if (action !== 'build') applyVolumes(graph, project)
+  if (mounts?.harness) graph.services.harness.volumes.push(...mounts.harness.volumes)
   return graph
 }

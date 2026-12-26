@@ -10,13 +10,13 @@ import { environments, toolServices, readNetwork } from '../environments.mjs'
 import { readLimits } from '../runtime/limits.mjs'
 import { networkPolicy } from '../runtime/network.mjs'
 import { configPath, validateMounts } from '../workspace.mjs'
-import { localProjects } from '../snapshots/state.mjs'
+import { composeName, localProjects, projectPattern } from '../snapshots/state.mjs'
 import { list as snapshotList } from '../snapshots/manager.mjs'
 import { routingEnabled, routingPath, setRouting } from '../routing.mjs'
 
 const cwd = resolve(import.meta.dirname,'..')
 const windows = process.platform === 'win32'
-const prefix = 'harness-sandbox'
+const prefix = composeName('default')
 const exec = promisify(execFile)
 const json = file => JSON.parse(readFileSync(file,'utf8').replace(/^\uFEFF/,''))
 const files = new Map([
@@ -35,8 +35,6 @@ const snapshotCommands = new Map([
 const sensitive = ['packageRun','packageDecide','packageProfile','packagePolicy','stop','start','build','clear-cache','apply-wsl','model','cancel','retry','cookieLoad','cookieClear','import','run','test','shutdown',...snapshotCommands.keys()]
 const lifecycle = ['stop','start','build','visit','model','clear-cache','apply-wsl','docker']
 const reserved = ['cancel','retry','logs']
-const projectPattern = /^[a-z0-9][a-z0-9-]{0,31}$/
-const name = project => project === 'default' ? prefix : prefix + '-' + project
 const clean = text => String(text).replace(/\x1b\[[0-9;]*m/g,'').replace(/([?&]token=|Bearer\s+)[^\s&]+/ig,'$1[hidden]')
 function ensure(ok,message='Проверьте параметры действия') { if (!ok) throw new Error(message) }
 function string(value) {
@@ -70,7 +68,7 @@ async function overview(project) {
     for (const line of result.split(/\r?\n/)) {
       const [group,service,state,status,container,image,routing] = line.split('|')
       if (group.startsWith(prefix+'-') && projectPattern.test(group.slice(prefix.length+1))) projects.add(group.slice(prefix.length+1))
-      if (group===name(project) && service) rows.push({service,state,status,container,image,routing})
+      if (group===composeName(project) && service) rows.push({service,state,status,container,image,routing})
     }
   } catch(e) {engine=false; error=e.message}
   const up = rows.some(r=>r.service==='harness' && r.state==='running')
@@ -241,7 +239,7 @@ function begin(project,action,data) {
   } else args = ['manager.mjs',...argumentsFor(project,action,data)]
   const op = {id:randomUUID(),project,action,started:Date.now(),code:null,output:''}
   operations.set(op.id,op)
-  const child = spawn(args ? process.execPath : 'docker',args ?? ['compose','-p',name(project),'exec','-T','harness','node','--input-type=module','-'],{
+  const child = spawn(args ? process.execPath : 'docker',args ?? ['compose','-p',composeName(project),'exec','-T','harness','node','--input-type=module','-'],{
     cwd,windowsHide:true,env:env(project),shell:false,stdio:[args?'ignore':'pipe','pipe','pipe'],
   })
   const log = text => {op.output=limitText(op.output+text,L)}
@@ -279,7 +277,7 @@ export async function dispatch({project,action,...data},stop,mobile) {
   if (sensitive.includes(action)) ensure(data.confirm===true,'Подтвердите действие')
   switch(action) {
     case 'listPaths': return (await import('./paths.mjs')).listPaths(data)
-    case 'mobile': return mobile.handle(project,name(project),data)
+    case 'mobile': return mobile.handle(project,composeName(project),data)
     case 'spaces': {
       ensure(data.input && ['list','create','chat','profile','skill','version','revoke','inspect','inbox'].includes(data.input.action))
       if(!['list','inspect'].includes(data.input.action))ensure(data.confirm===true,'Подтвердите действие')

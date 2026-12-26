@@ -19,7 +19,7 @@ const bin = '/opt/harness/node_modules/@deepseek-ai/dsh/lib/bin.js'
 const patch = JSON.parse(readFileSync('/tmp/strata.yml','utf8'))
 const model = patch.find(x=>x.id==='llm-pi-ai').config.providers.strata
 const methods = ['environment_list','environment_search','environment_files','environment_exec','environment_jobs','environment_logs',
-  'environment_install','environment_packages','environment_download','environment_build','environment_remove','environment_refresh']
+  'environment_create','environment_install','environment_packages','environment_download','environment_build','environment_remove','environment_refresh']
 let namedRequest=false
 let stage=0, jobId, failure, mode='baseline', seen=false, afterCheckpoint=false
 const calls=[
@@ -27,6 +27,7 @@ const calls=[
   ['environment_search',{box:'excel',query:'excel-office'},/excel-office/],
   ['environment_packages',{box:'excel',manager:'pip',packages:['openpyxl']},/openpyxl/i],
   ['environment_refresh',{box:'node'},/"ok":\s*true/],
+  ['environment_create',{name:'viz',base:'python',purpose:'Render a diagram',packages:['graphviz']},/pending/],
   ['environment_install',{box:'node',manager:'apt',packages:['tree']},/pending/],
   ['environment_exec',{box:'excel',command:'python',args:['-c','import openpyxl; print("Excel-ready")']},/Excel-ready/],
   ['environment_search',{box:'kali',query:'pdfinfo'},/pdfinfo/],

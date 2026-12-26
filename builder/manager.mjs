@@ -5,9 +5,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { existsSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { mountsFor } from '../workspace.mjs'
-import { enableRouting, routingEnabled } from '../routing.mjs'
-import { validatePackageRequest } from '../runtime/packages.mjs'
-import { environments, projectServices } from '../environments.mjs'
+import { creationBases, validatePackageRequest } from '../runtime/packages.mjs'
+import { composePlan, environments, projectServices } from '../environments.mjs'
 import { readLimits } from '../runtime/limits.mjs'
 import { applyVolumes, composeName, journalFor, locked, projectPattern, saveState, state } from '../snapshots/state.mjs'
 
@@ -17,10 +16,8 @@ const packagePattern = /^[a-z0-9][a-z0-9+.-]{1,63}$/
 const imageId = /^sha256:[a-f0-9]{64}$/
 const containerId = /^[a-f0-9]{64}$/
 const revisionId = /^[a-f0-9-]{36}$/
-const supported = new Map([
-  ['node-worker', 'node'], ['python-worker', '/opt/box/node'], ['office-worker', 'node'], ['media-worker', 'node'],
-  ['excel-worker', '/opt/box/node'],
-])
+const supported = new Map(creationBases.map(base =>
+  [base + '-worker', ['python','excel'].includes(base) ? '/opt/box/node' : 'node']))
 const label = 'io.harness.package-base'
 const workerGate = '/links/tools/.harness-package-drain'
 const projectLabel = 'com.docker.compose.project'
@@ -439,16 +436,9 @@ export async function createEnvironment(project, input, checkRequest, emit = con
   const config = {target:base+'-worker'}
   const additions = {...old.environments, [name]:config}
   const next = {...table, [name]:config}
-  const prepare = (entries, additions) => {
-    const graph = projectServices(project,entries,additions)
-    applyVolumes(graph,project)
-    if (routingEnabled(project)) enableRouting(graph,entries)
-    const binds = mountsFor(project).harness
-    if (binds) graph.services.harness.volumes.push(...binds.volumes)
-    return graph
-  }
-  const graph = prepare(next,additions)
-  const previous = prepare(table)
+  const mounts = mountsFor(project)
+  const graph = composePlan(project,{table:next, additions, mounts})
+  const previous = composePlan(project,{table, mounts})
   const scope = selection(project,name,graph)
   assert(scope.node && !graph.services[service].environment.BOX_PACKAGE_PROXY,
     'Требуется встроенная основа без сетевых разрешений')
@@ -472,7 +462,7 @@ export async function createEnvironment(project, input, checkRequest, emit = con
   }
   await idle()
   assert(!await container(scope,L,service), 'Контейнер с этим именем уже существует')
-  const volumes = await control(L,['volume','ls','--format','{{.Name}}','--filter','name=^'+scope.group+'_'+name+'-(rpc|work|preview)$'])
+  const volumes = await control(L,['volume','ls','--format','{{.Name}}','--filter','name=^'+scope.group+'_'+name+'-(rpc|work|web|preview)$'])
   assert(!volumes,'Нашлись прежние тома. Выберите свободное имя окружения.')
   const affected = base==='node' ? Object.keys(table).filter(b=>table[b].target==='browser-worker').map(b=>b+'-tools') : []
   // Only attach the new mounts, retaining the current Harness and Chromium images.

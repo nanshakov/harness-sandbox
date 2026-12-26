@@ -153,7 +153,7 @@ export function packagePanel({ browse = () => '', page, modal, esc, ico, btn, op
     return '<section class="card"><div class="program-content-heading"><h2>Правила агента</h2><p>Правила действуют для «' + esc(boxTitle(box)) +
       '» в проекте «' + esc(project) + '». После сохранения примените настройки запуском проекта.</p></div><form id="program-policy">' +
       policyFields.map(([key, title, description]) => '<label class="program-policy-row"><span><strong>' +
-        title + '</strong><small>' + description + '</small></span><select name="' + key + '">' +
+        (box === 'harness' && key === 'system' ? 'Создание окружений</strong><small>Запросы на новые контейнеры через Builder.' : title + '</strong><small>' + description) + '</small></span><select name="' + key + '">' +
         Object.entries(modes).filter(([mode]) => mode !== 'auto' || !['remove', 'system'].includes(key))
           .map(([mode, name]) => opt(mode, name, data.policy[key] || 'ask')).join('') + '</select></label>').join('') +
       (box === 'harness' ? '' : '<label class="program-policy-row program-policy-check"><span><strong>HTTPS для окружения</strong>' +

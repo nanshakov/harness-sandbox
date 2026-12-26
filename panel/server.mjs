@@ -21,6 +21,7 @@ const resources=new Map([
   ['/picker-ui.js',['picker-ui.js','text/javascript']],
   ['/files-ui.js',['files-ui.js','text/javascript']],
   ['/icons.svg',['icons.svg','image/svg+xml']],['/stack.svg',['stack.svg','image/svg+xml']],
+  ['/docs/Testing.md',['../docs/Testing.md','text/plain']],
   ['/Excel.html',['../Excel.html','text/html']],
   ['/Guide.html',['../Guide.html','text/html']],['/Roadmap.html',['../Roadmap.html','text/html']],
 ])

@@ -44,7 +44,6 @@ export function settings(){
     update(({rules,catalog})=>{
       const row=rules[target]??={skills:{}}
       if(action==='profile'){
-        if(value==='stories')value='dialog' // Older panels and saved commands
         row.profile=typeof value==='string' && (value==='default'||value==='auto'||Object.hasOwn(presets,value)) ? value : sampling(value)
       }else if(action==='skill'){
         if(!catalog.some(item=>item.name===name)||!['auto','on','off'].includes(value))throw Error('Unknown skill or mode')

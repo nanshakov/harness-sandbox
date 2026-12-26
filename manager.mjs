@@ -1,6 +1,6 @@
 import { openLocal } from './panel/platform.mjs'
 import { readLimits } from './runtime/limits.mjs'
-import { environments, toolServices, projectServices } from './environments.mjs'
+import { environments, toolServices, composePlan } from './environments.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, openSync, closeSync, fstatSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { configPath, mountsFor, printMounts, sendDirectory } from './workspace.mjs'
@@ -8,8 +8,8 @@ import { parseBlocks } from './runtime/browser-profiles.mjs'
 import { basename, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { applyVolumes, composeName, journalFor, locked, saveState, state } from './snapshots/state.mjs'
-import { enableRouting, routingEnabled, setRouting } from './routing.mjs'
+import { projectPattern, composeName, journalFor, locked, saveState, state } from './snapshots/state.mjs'
+import { routingEnabled, setRouting } from './routing.mjs'
 
 const cwd = import.meta.dirname
 const keyPath = process.env.STRATA_KEY_FILE
@@ -36,11 +36,7 @@ function compose(args, opts = {}) {
   if (['ls', 'port'].includes(args[0]) || (args[0] === 'exec' && !args[2]?.endsWith('-tools'))) {
     return command('docker', [...composeArgs(), ...args], opts)
   }
-  const table = environments(project)
-  const graph = projectServices(project,table)
-  if (['up','config'].includes(args[0]) && routingEnabled(project)) enableRouting(graph,table)
-  if (args[0] !== 'build') applyVolumes(graph, project)
-  if (opts.mounts?.harness) graph.services.harness.volumes.push(...opts.mounts.harness.volumes)
+  const graph = composePlan(project, {action:args[0], mounts:opts.mounts})
   const input = JSON.stringify(graph).replaceAll('$', () => '$$')
   return command('docker', [...composeArgs(), '-f', '-', ...args], { ...opts, input })
 }
@@ -48,7 +44,7 @@ function exec(box, args, opts) {
   return compose(['exec', '-T', box, ...args], opts)
 }
 function selectProject(name) {
-  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(name)) throw new Error('В названии допустимы a-z, 0-9 и дефис, до 32 символов')
+  if (typeof name !== 'string' || !projectPattern.test(name)) throw new Error('В названии допустимы a-z, 0-9 и дефис, до 32 символов')
   project = name
 }
 function ensureDocker() {
@@ -307,7 +303,7 @@ async function menu() {
         }
         else if (action === '4') {
           ensureDocker()
-          compose(['ls', '-a', '--filter', 'name=^harness-sandbox'])
+          compose(['ls', '-a', '--filter', 'name=^'+composeName('default')])
           selectProject((await ask('Имя проекта, Enter для default')) || 'default')
         } else if (action === '5') {
           await importFile((await ask('Путь к файлу или папке на Windows')).replace(/^"(.*)"$/, '$1'))

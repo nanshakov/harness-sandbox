@@ -69,7 +69,7 @@ export async function agentPackage(input) {
   if(data.box!=='harness'&&!boxes.includes(data.box) || !Object.hasOwn(rules,data.box) && Object.keys(rules).length)
     throw Error('Package target unavailable')
   if(data.manager==='apt'&&!['list','refresh'].includes(data.action) &&
-      (data.box==='harness'||process.env.BOX_APT_TARGETS!==undefined&&!process.env.BOX_APT_TARGETS.split(',').includes(data.box)))
+      (data.box==='harness'||!process.env.BOX_APT_TARGETS?.split(',').includes(data.box)))
     throw Error('Builder unavailable for this environment')
   if(data.action==='create' && boxes.includes(data.name))throw Error('Environment already exists')
   const mode=decision(data,packagePolicy(rules[data.box]||{}))

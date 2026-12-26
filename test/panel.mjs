@@ -29,6 +29,11 @@ try{
   assert.equal((await builderInfo('lab','harness')).systemSupported,false)
   assert.equal(server.address().address,'127.0.0.1')
   assert.equal((await fetch(url)).status,200)
+  const docs=url+'docs/Testing.md'
+  assert.equal((await fetch(docs)).status,403)
+  const guide=await fetch(docs,{headers:{'Sec-Fetch-Site':'same-origin'}})
+  assert.equal(guide.status,200)
+  assert.match(await guide.text(), /test\/coverage\.mjs/)
   assert.equal((await fetch(url+'browser-cookies.local.json')).status,404)
   assert.equal((await request('settings',{key:'limits'},{authorization:''})).status,403)
   assert.equal((await request('settings',{key:'limits'},{origin:'https://example.org'})).status,403)

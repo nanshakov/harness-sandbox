@@ -24,8 +24,7 @@ export async function testSpaces(container) {
   await call({action:'skill',key,name,value:'on'})
   await call({action:'skill',key,sessionId:a,name,value:'off'})
   await call({action:'profile',key,value:'code'})
-  const legacy=await call({action:'profile',key,sessionId:b,value:'stories'})
-  assert.equal(legacy.spaces.find(x=>x.key===key).chats.find(c=>c.id===b).profile,'dialog')
+  await assert.rejects(call({action:'profile',key,sessionId:b,value:'stories'}))
   const result=await call({action:'profile',key,sessionId:b,value:'dialog'})
   assert.deepEqual(Object.keys(result.presets),['code','dialog'])
   const item=result.catalog[0]

@@ -1,5 +1,7 @@
 # Harness Sandbox
 
+[Tests and coverage](docs/Testing.md)
+
 **English** · [Русский](README.ru.md) · [Isolation guide](docs/Isolation.en.md) · [Руководство](GUIDE.ru.md) · [Roadmap](ROADMAP.md)
 
 Run one DeepSeek Harness chat with separate Node.js, Python 3.11, Kali Linux, Excel and Chromium containers on Windows. The agent can discover installed commands, pass a file to a worker, build a project and read the complete output of a long job. Each project keeps its own chat history, tools and working files in Docker volumes.

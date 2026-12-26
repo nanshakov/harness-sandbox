@@ -30,15 +30,17 @@ function packageSpec(manager, spec) {
   return { name, version: parsed[2] }
 }
 
-export const creationBases = ['python', 'node', 'excel', 'office', 'media']
+export const creationBases = Object.freeze(['python', 'node', 'excel', 'office', 'media'])
+const reserved = new Set(['harness','gateway','list','search','info','history','logs','help','boxes','run',
+  'jobs','status','wait','retry','cancel','cleanup','constructor'])
+export const workerName = name => typeof name === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(name) && !reserved.has(name)
 
 // This descriptor can only be scheduled. It is never executed by a worker.
 export function validatePackageRequest(data, limits = defaults) {
   if (data?.action === 'create') {
     const {name, base, purpose, packages = []} = data
     if (data.box !== 'harness' || !creationBases.includes(base) ||
-        typeof name !== 'string' || !/^[a-z][a-z0-9-]{0,30}$/.test(name) ||
-        ['harness','gateway','list','search','info','history','logs','help','boxes','run','jobs','status','wait','retry','cancel','cleanup','browser','kali','constructor'].includes(name) ||
+        !workerName(name) || ['browser','kali'].includes(name) ||
         typeof purpose !== 'string' || !purpose.trim() || purpose.length > (limits.argKiB ?? 1)*1024 ||
         /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(purpose) ||
         Object.keys(data).some(k => !['action','box','name','base','purpose','packages'].includes(k)))
