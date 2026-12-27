@@ -10,7 +10,7 @@ import { composePlan, environments, projectServices } from '../environments.mjs'
 import { readLimits } from '../runtime/limits.mjs'
 import { applyVolumes, composeName, journalFor, locked, projectPattern, saveState, state } from '../snapshots/state.mjs'
 
-import {managed,planFor,config} from '../system/host.mjs'
+import {managed,planFor,config as siteConfig} from '../system/host.mjs'
 import {composeFile,lookupImage} from '../system/plan.mjs'
 
 const cwd = resolve(import.meta.dirname, '..')
@@ -463,7 +463,7 @@ export async function createEnvironment(project, input, checkRequest, emit = con
   const old = state(project)
   const table = environments(project)
   const service = name + '-tools'
-  if(managed())assert(Object.keys(table).length<config().maxTools&&!Object.hasOwn(planFor(project).images,name),'Имя зарезервировано либо достигнут лимит окружений')
+  if(managed())assert(Object.keys(table).length<siteConfig().maxTools&&!Object.hasOwn(planFor(project).images,name),'Имя зарезервировано либо достигнут лимит окружений')
   assert(!old.pending && !existsSync(journalFor(project)), 'Сначала завершите восстановление проекта')
   assert(!Object.hasOwn(table,name) && !old.volumes[name] && !old.images[service] && !old.packageBuilder?.[service],
     'Имя уже используется. Выберите другое имя окружения.')
