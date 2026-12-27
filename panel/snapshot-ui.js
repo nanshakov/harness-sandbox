@@ -16,7 +16,7 @@ export function snapshotPanel({browse=()=>'',page,modal,esc,ico,btn,tag,hint,bla
  const targetTitle = key => key==='harness' ? 'Harness' : label(key)
  const scopeTitle = scope => scope==='all' ? 'Весь проект' : scope.split(',').map(targetTitle).join(', ')
  const amount = value => typeof value==='number' ? bytes(value) : '—'
- const control = (label,action,icon='',cls='',value='') => btn(label,'snap:'+action,icon,cls,value)
+ const control = (label,action,icon='',cls='',value='') => data?.managed&&['storage','import','export','clone'].includes(action)?'':btn(label,'snap:'+action,icon,cls,value)
  const current = item => data.heads[item.scope]===item.id
  const badge = (text,icon,cls='') => '<span class="snapshot-badge '+cls+'">'+ico(icon)+esc(text)+'</span>'
  const badges = item => (current(item)?badge('Текущий','circle-check','current'):'')+
@@ -99,7 +99,7 @@ export function snapshotPanel({browse=()=>'',page,modal,esc,ico,btn,tag,hint,bla
    '<span class="logo">'+ico('hard-drive')+'</span><div class="grow"><h2>Хранилище на хосте</h2>'+
    (data.path?'<code>'+esc(data.path)+'</code>':'<p class="muted">Общая папка для снапшотов всех проектов</p>')+'</div>'+
    control(data.path?'Изменить':'Указать папку','storage',data.path?'settings-2':'folder-open')+'</div>'+
-   (data.path?'<dl class="snapshot-metrics">'+metric('Снапшоты на диске',amount(data.usedBytes))+metric('Свободно на диске',amount(data.freeBytes))+'</dl>':'')+'</section>'
+   (data.path?'<dl class="snapshot-metrics">'+metric('Снапшоты на диске',amount(data.usedBytes))+(data.managed?'':metric('Свободно на диске',amount(data.freeBytes)))+'</dl>':'')+'</section>'
  }
 
  function operationStatus() {
@@ -170,8 +170,8 @@ export function snapshotPanel({browse=()=>'',page,modal,esc,ico,btn,tag,hint,bla
    '<fieldset class="snapshot-choices" aria-label="Компоненты" hidden disabled>'+data.targets.map(key=>
     '<label class="snapshot-check"><input type="checkbox" value="'+esc(key)+'" name="target">'+esc(targetTitle(key))+'</label>').join('')+
    '</fieldset></fieldset><fieldset class="snapshot-fields"><legend>Дополнительно</legend><div class="snapshot-options">'+
-   Object.entries(options).map(([key,title])=>check(key,title)).join('')+check('protect','Защитить от удаления')+'</div></fieldset>'+
-   '<div class="row field"><button type="button" id="snapshot-estimate">Оценить объём</button><span class="muted" role="status" id="estimate-result">Свободно · '+amount(data.freeBytes)+'</span></div>',
+   Object.entries(options).filter(([k])=>!data.managed||k!=='images').map(([key,title])=>check(key,title)).join('')+check('protect','Защитить от удаления')+'</div></fieldset>'+
+   '<div class="row field"><button type="button" id="snapshot-estimate">Оценить объём</button><span class="muted" role="status" id="estimate-result">'+(data.managed?'':'Свободно · '+amount(data.freeBytes))+'</span></div>',
    'Создать',fields=>{
     const targets=fields.getAll('target')
     if(fields.get('scope')==='selected'&&!targets.length)throw Error('Выберите Harness или хотя бы одно окружение.')
@@ -190,13 +190,13 @@ export function snapshotPanel({browse=()=>'',page,modal,esc,ico,btn,tag,hint,bla
    output.textContent='Подсчёт без паузы…'
    try{
     const result=await api('snapshotEstimate',{targets,images:fields.has('images')})
-    if(seq===revision)output.textContent='До исключений и сжатия · '+amount(result.bytes)+' · Свободно '+amount(result.freeBytes)
+    if(seq===revision)output.textContent='До исключений и сжатия · '+amount(result.bytes)+(data.managed?'':' · Свободно '+amount(result.freeBytes))
    }catch(e){if(seq===revision)output.textContent=e.message}
    finally{estimate.disabled=false}
   }
   element.onchange=()=>{
    revision++
-   output.textContent='Свободно · '+amount(data.freeBytes)
+   output.textContent=data.managed?'':'Свободно · '+amount(data.freeBytes)
    choices.hidden=choices.disabled=element.elements.scope.value==='all'
    const hasHarness=choices.hidden||choices.querySelector('input[value=harness]')?.checked
    element.elements.chats.disabled=element.elements.history.disabled=!hasHarness

@@ -10,6 +10,9 @@ import { composePlan, environments, projectServices } from '../environments.mjs'
 import { readLimits } from '../runtime/limits.mjs'
 import { applyVolumes, composeName, journalFor, locked, projectPattern, saveState, state } from '../snapshots/state.mjs'
 
+import {managed,planFor,config} from '../system/host.mjs'
+import {composeFile,lookupImage} from '../system/plan.mjs'
+
 const cwd = resolve(import.meta.dirname, '..')
 const boxPattern = /^[a-z][a-z0-9-]{0,30}$/
 const packagePattern = /^[a-z0-9][a-z0-9+.-]{1,63}$/
@@ -32,9 +35,10 @@ function selection(project, box, graph = projectServices(project)) {
   assert(typeof project === 'string' && projectPattern.test(project), 'Некорректное имя проекта')
   assert(typeof box === 'string' && boxPattern.test(box), 'Некорректное имя окружения')
   const service = box + '-tools'
-  const target = graph.services[service]?.build?.target
+  const source=managed()&&graph.services[service]?lookupImage(planFor(project),box,{target:graph.services[service].environment.BOX_PROFILE==='external'?undefined:graph.services[service].environment.BOX_PROFILE}):null
+  const target = source?.config.target??graph.services[service]?.build?.target
   const node = supported.get(target)
-  return {project, box, graph, service, node, target, group:composeName(project),
+  return {project, box, graph, service, node, target, source, group:composeName(project),
     prefix:'localhost/harness-packages/' + project + '/' + box + ':',
     harnessGate:'/tmp/.harness-package-drain-' + box}
 }
@@ -112,7 +116,8 @@ async function trustedImage(L, tag, scope, stock = false) {
   const [id, os, config] = JSON.parse(output)
   const command = scope.node === 'node' ? '/opt/box/worker.mjs' : '/opt/box/python.mjs'
   const entrypoint = config?.Entrypoint ?? []
-  assert(!stock || (config?.Labels?.[projectLabel] === scope.group && config?.Labels?.[serviceLabel] === scope.service),
+  if(stock&&scope.source)assert(tag===scope.source.image&&id===scope.source.id,'Образ отсутствует в центральном выпуске')
+  assert(!stock || scope.source || (config?.Labels?.[projectLabel] === scope.group && config?.Labels?.[serviceLabel] === scope.service),
     'Базовый образ не принадлежит выбранной службе проекта')
   assert(os === 'linux' && imageId.test(id) && config?.Labels?.[label] === scope.target &&
     config.User === '1000:1000' && config.WorkingDir === '/work' && !config.OnBuild?.length &&
@@ -267,7 +272,7 @@ async function rollout(scope, L, ref, log) {
   delete service.build
   Object.assign(service, {image:ref.image, pull_policy:'never'})
   const timeout = Math.min(L.packageSeconds, L.composeSeconds)
-  await docker(['compose', '-p', scope.group, '-f', 'compose.yaml', '-f', '-', 'up', '-d', '--no-deps', '--no-build',
+  await docker(['compose', '-p', scope.group, '-f', composeFile(), '-f', '-', 'up', '-d', '--no-deps', '--no-build',
     '--pull', 'never', '--force-recreate', '--wait', '--wait-timeout', String(timeout), scope.service], {
     input:JSON.stringify(scope.graph).replaceAll('$', () => '$$'), seconds:timeout + L.dockerInfoSeconds, log,
   })
@@ -286,6 +291,34 @@ function requestedPackages(L, request) {
   assert(request.action === 'rollback' ? packages.length === 0 : request.action === 'update' || packages.length > 0,
     'Укажите пакеты для выбранной операции')
   return packages
+}
+
+// Called during a release switch with the project drained and state locked.
+export async function rebasePackages(project,oldPlan,data){
+  const next=structuredClone(data)
+  const L=readLimits()
+  for(const [service,entry] of Object.entries(next.packageBuilder??{})){
+    const box=service.replace(/-tools$/,'')
+    const cfg=environments(project)[box]
+    if(!cfg)continue
+    const scope=selection(project,box)
+    const previous=lookupImage(oldPlan,box,cfg)
+    if(previous.id===scope.source.id)continue
+    const installed=[entry.current,entry.previous].find(v=>revision(v,scope)&&v.image===data.images[service])
+    assert(!data.images[service]||installed,'Неизвестный образ Builder')
+    delete next.images[service]
+    delete entry.previous
+    delete entry.current
+    if(!installed?.packages.length)continue
+    await trustedImage(L,scope.source.image,scope,true)
+    const image=scope.prefix+randomUUID()
+    await deriveImage(L,scope.source.image,image,'install',installed.packages,console.log)
+    const id=await trustedImage(L,image,scope)
+    await healthCheck(scope,L,image,console.log)
+    entry.current={image,id,packages:installed.packages,target:scope.target}
+    next.images[service]=image
+  }
+  return next
 }
 
 export async function buildPackage(project, request, report = console.log) {
@@ -328,7 +361,7 @@ export async function buildPackage(project, request, report = console.log) {
         harness = await container(scope, L, 'harness')
         if (harness?.status.Running) await checkJobs(scope, L, harness.id)
       }
-      const stock = scope.group + '-' + scope.service + ':latest'
+      const stock = scope.source?.image??(scope.group + '-' + scope.service + ':latest')
       const base = await trustedImage(L, activeTag ?? stock, scope, !activeTag)
       assert((!worker.status.Running || worker.image === base) && (!known || known.id === base),
         'Активный контейнер использует другой образ. Примените настройки проекта')
@@ -430,6 +463,7 @@ export async function createEnvironment(project, input, checkRequest, emit = con
   const old = state(project)
   const table = environments(project)
   const service = name + '-tools'
+  if(managed())assert(Object.keys(table).length<config().maxTools&&!Object.hasOwn(planFor(project).images,name),'Имя зарезервировано либо достигнут лимит окружений')
   assert(!old.pending && !existsSync(journalFor(project)), 'Сначала завершите восстановление проекта')
   assert(!Object.hasOwn(table,name) && !old.volumes[name] && !old.images[service] && !old.packageBuilder?.[service],
     'Имя уже используется. Выберите другое имя окружения.')
@@ -443,7 +477,7 @@ export async function createEnvironment(project, input, checkRequest, emit = con
   assert(scope.node && !graph.services[service].environment.BOX_PACKAGE_PROXY,
     'Требуется встроенная основа без сетевых разрешений')
   const compose = (plan, args, seconds=L.composeSeconds) => docker(
-    ['compose','-p',scope.group,'-f','compose.yaml','-f','-',...args],
+    ['compose','-p',scope.group,'-f',composeFile(),'-f','-',...args],
     {seconds, input:JSON.stringify(plan).replaceAll('$', () => '$$'), log:emit})
   const up = (plan,...names) => compose(plan, ['up','-d','--no-deps','--no-build','--pull','never',
     '--wait','--wait-timeout',String(L.composeSeconds),...names], L.composeSeconds+L.dockerInfoSeconds)
@@ -476,12 +510,12 @@ export async function createEnvironment(project, input, checkRequest, emit = con
   }
   const gate='/tmp/.harness-environment-drain'
   const lease={token:randomUUID(),until:0}
-  const stock=scope.group+'-'+service+':latest'
+  const stock=scope.source?.image??(scope.group+'-'+service+':latest')
   const pins=[]
   let gated=false, workerStarted=false, switching=false, committed=false
   try {
     emit('Builder · '+name+' · '+config.target)
-    await compose(graph,['build',service],L.packageBuildSeconds)
+    if(!managed())await compose(graph,['build',service],L.packageBuildSeconds)
     const baseId=await trustedImage(L,stock,scope,true)
     let candidate={id:baseId,image:stock,packages:[],target:scope.target}
     const data={...old,environments:additions}

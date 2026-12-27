@@ -1,3 +1,5 @@
+import {managed,planFor,config} from './system/host.mjs'
+import {resolveImages} from './system/plan.mjs'
 import { readLimits } from './runtime/limits.mjs'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -18,12 +20,19 @@ const workerTargets = [...builderTargets, 'kali-worker', 'browser-worker']
 
 export function environments(project) {
   const path = resolve(import.meta.dirname, process.env.BOX_ENVIRONMENTS || 'environments.json')
-  const table = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
+  const plan=managed()&&project?planFor(project):null
+  const table = plan?Object.fromEntries(plan.tools.map(box=>[box,plan.images[box].config])):JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
   if (project) {
     for (const [box, config] of Object.entries(state(project).environments ?? {})) {
       if (Object.hasOwn(table, box) && table[box].target !== config.target)
         throw Error('Конфликт имён окружений проекта и общей конфигурации · ' + box)
       table[box] = config
+    }
+  }
+  if(managed()){
+    const policy=readNetwork()
+    for(const entry of Object.values(table)){
+      if(entry.pypi && (policy.mode==='off'||policy.mode==='allowlist'&&!['pypi.org','files.pythonhosted.org'].every(domain=>policy.domains.includes(domain))))entry.pypi=false
     }
   }
   return table
@@ -155,7 +164,7 @@ export function toolServices(table, L = readLimits(), policy = readNetwork()) {
 // worker proxy never widens the global network policy.
 export function projectServices(project,table=environments(project),added=state(project).environments??{}){
   const network=readNetwork()
-  const graph=toolServices(table,readLimits(),network)
+  const graph=toolServices(table,{...readLimits(),...(managed()?config().memory:{})},network)
   graph.services.harness.environment.BOX_MOBILE = '1'
   const rules=policies(project,table)
   graph.services.harness.environment.BOX_PACKAGE_POLICIES=JSON.stringify(rules)
@@ -178,7 +187,7 @@ export function projectServices(project,table=environments(project),added=state(
     }else continue
     service.depends_on={gateway:{condition:'service_started'}}
   }
-  return graph
+  return managed()?resolveImages(graph,project,table):graph
 }
 
 // Both CLI startup and Builder must attach the same project volumes, mounts and routing.

@@ -42,7 +42,7 @@ export function exchange(container,input,L=readLimits()){
 export async function spaceAction(project,input){
   if(typeof project!=='string'||!projectPattern.test(project))throw Error('Недопустимый проект')
   const L=readLimits()
-  const {folder,names}=inbox(project)
+  const {folder,names}=process.env.BOX_MULTIUSER?{folder:null,names:[]}:inbox(project)
   if(input.action==='inbox'){
     if(!names.includes(input.file))throw Error('Выберите ZIP из входящей папки проекта')
     input={action:'install',data:zip(join(folder,input.file),L)}

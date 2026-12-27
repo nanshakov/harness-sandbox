@@ -159,6 +159,7 @@ async function restore(source, root, m, values, clone) {
   const revision = randomUUID()
   const volumes = Object.fromEntries(m.targets.map(t => [t, name + '_snap-' + revision + '-' + volumeKey(t)]))
   await unpack({project:name, volumes, dir:join(root,m.id), options:m.options, images:m.images, log})
+  if(process.env.BOX_MULTIUSER && m.options.images)throw Error('Для восстановления используйте снимок данных без образов')
   const images = {...data.images}
   for (const service of [...m.targets.map(serviceFor), ...(m.options.full ? ['gateway'] : [])]) {
     if (m.options.images && m.images[service]) {
@@ -179,7 +180,7 @@ async function rollback(project) {
   const data = state(project)
   ensure(data.previous,'Нет предыдущего набора томов')
   await assertStopped(composeName(project))
-  saveState(project,{...data,...data.previous,previous:view(data),pending:true})
+  saveState(project,{...data,...data.previous,...(process.env.BOX_MULTIUSER?{images:data.images}:{}),previous:view(data),pending:true})
   log('Выбран предыдущий набор томов. Запустите проект через менеджер.')
 }
 const help = 'node manager.mjs snapshot ' + [

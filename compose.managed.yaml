@@ -1,0 +1,27 @@
+# No build contexts in a user project. The overlay supplies the approved versions.
+x-common: &common
+  init: true
+  read_only: true
+  user: "1000:1000"
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pull_policy: never
+services:
+  gateway:
+    <<: *common
+    image: localhost/harness-base/gateway:unconfigured
+    ports: ["127.0.0.1::3082"]
+    volumes: ["node-web:/links/web:ro", "model:/links/model"]
+  harness:
+    <<: *common
+    image: localhost/harness-base/harness:unconfigured
+    network_mode: none
+    environment:
+      MODEL_ID: ${MODEL_ID:-local-model}
+    depends_on:
+      gateway: {condition: service_started}
+    volumes: ["node-home:/home/node", "node-web:/links/web", "model:/links/model:ro"]
+volumes:
+  node-home:
+  node-web:
+  model:

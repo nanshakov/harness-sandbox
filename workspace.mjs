@@ -9,6 +9,7 @@ const root = import.meta.dirname
 export const configPath = resolve(root, process.env.BOX_WORKSPACE_CONFIG || 'workspace.local.json')
 
 export function mountsFor(project) {
+  if(process.env.BOX_MULTIUSER)return {}
   if (!existsSync(configPath) && !process.env.BOX_WORKSPACE_CONFIG) return {}
   let data
   try { data = JSON.parse(readFileSync(configPath, 'utf8').replace(/^\uFEFF/, '')) }

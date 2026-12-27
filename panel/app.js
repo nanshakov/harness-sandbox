@@ -29,15 +29,19 @@ const menu={
  checks:['Диагностика','stethoscope'],ops:['Операции','activity'],settings:['Настройки','settings-2']}
 const actions={visit:'Открыть Harness',start:'Запуск проекта',stop:'Остановка проекта',build:'Сборка образов',model:'Запуск модели',docker:'Запуск Docker','clear-cache':'Сброс кэша WSL','apply-wsl':'Применить лимиты WSL',import:'Импорт',cookieLoad:'Загрузка cookies',cookieEdit:'Редактор cookies',cookieClear:'Удаление сессии из памяти',logs:'Результат вызова',retry:'Повтор задания',cancel:'Отмена задания',jobStatus:'Состояние задания',config:'Конфигурация Compose',status:'Состояние Docker',mounts:'Подключения',run:'Запуск задания',test:'Проверка',shutdown:'Выключение панели',packages:'Пакеты Kali',search:'Каталог команд'}
 const prompts={stop:'Запущенные процессы прервутся. Рабочие тома сохранятся.',start:'Docker применит текущие настройки. При пересоздании контейнера его задания прервутся.',build:'Сборка может скачать пакеты и занять время. После неё примените изменения.',model:'Запустить локальную модель через PowerShell? Потребуется видеопамять.', 'clear-cache':'Сброс затронет кэш всех проектов WSL. Docker и WSL продолжат работать.', 'apply-wsl':'Обновить общий файл .wslconfig? Лимиты вступят в силу при следующем полном запуске WSL.',retry:'Команда повторится с текущими файлами и может снова изменить данные.',cancel:'Остановить выполнение этого задания?',cookieClear:'Закрыть вкладку и отозвать все блоки из памяти браузера? Исходный файл останется.',cookieLoad:'Все диалоги проекта смогут действовать от вашего имени. Открытая вкладка закроется.',shutdown:'Выключатся панель управления и мобильный доступ. Контейнеры и их задания продолжат работу.'}
-if(location.hash.length>1){
+const account=globalThis.harnessAccount
+const adminViews={users:['Пользователи','users'],images:['Образы и шаблоны','boxes'],library:['Общие навыки','book-open'],projects:['Проекты и операции','activity']}
+if(account?.role==='admin')Object.assign(menu,adminViews)
+if(!account&&location.hash.length>1){
  sessionStorage.setItem('panelKey',location.hash.slice(1))
  history.replaceState(null,'',location.pathname)
 }
-const token=sessionStorage.getItem('panelKey')
-let project=localStorage.getItem('project')||'default'
+const token=account?.csrf||sessionStorage.getItem('panelKey')
+let project=account?.project||localStorage.getItem('project')||'default'
 let view='home',state,seq=0,timer,toastTimer,dialogSeq=0,tab='network',selected='node',saved,historyRows=[]
 async function api(action,data={},endpoint='/api'){
  const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({project,action,...data})})
+ if(account&&res.status===401)location.replace('/')
  const v=await res.json()
  if(!res.ok)throw Error(v.error||'Ошибка запроса')
  return v
@@ -71,12 +75,12 @@ function confirmAction(title,text,callback,danger=false){
 function chrome(){
  const nav=keys=>'<nav>'+keys.map(k=>btn(menu[k][0],'go',menu[k][1],view===k?'active':'',k)).join('')+'</nav>'
  rail.innerHTML='<div class="brand"><div class="mark">'+ico('layers')+'</div><span>Harness <b>Sandbox</b></span></div>'+
- '<button class="project" data-do="project">'+ico('box')+'<span><small>Проект</small><b>'+esc(project)+'</b></span>'+ico('chevrons-up-down')+'</button>'+
- '<div class="group">Проект</div>'+nav(['home','spaces','env','programs','jobs','history','files','browser','mobile','snapshots'])+
- '<div class="group">Система</div>'+nav(['checks','ops','settings'])+
+ (account?'<div class="sys-account"><button class="project" data-do="sys:profile">'+ico('box')+'<span><small>'+(account.role==='admin'?'Администратор':'Личный проект')+'</small><b>'+esc(account.login)+'</b></span>'+ico('settings-2')+'</button>'+ib('Выйти','sys:logout','power')+'</div>':'<button class="project" data-do="project">'+ico('box')+'<span><small>Проект</small><b>'+esc(project)+'</b></span>'+ico('chevrons-up-down')+'</button>')+
+ '<div class="group">Проект</div>'+nav(['home','spaces','env','programs','jobs','history','files','browser','mobile','snapshots'].filter(k=>!account||k!=='mobile'&&(k!=='browser'||state.boxes.some(b=>b.box==='browser'))))+
+ (account?nav(['ops','settings'])+(account.role==='admin'?'<div class="group">Администрирование</div>'+nav(Object.keys(adminViews)):''):'<div class="group">Система</div>'+nav(['checks','ops','settings']))+
  '<div class="sidefoot"><a href="/Guide.html" target="_blank" rel="noopener">'+ico('book-open')+'Руководство</a><a href="/Excel.html" target="_blank" rel="noopener">'+ico('file-text')+'Excel и Calc</a><a href="/Roadmap.html" target="_blank" rel="noopener">'+ico('route')+'Планы развития</a>'+
- '<div class="engine">'+ico('brand-docker')+'<span><b>Docker</b><small>'+(state.engine?'Подключён':'Нет соединения')+'</small></span>'+ib('Выключить панель','shutdown','power')+'</div></div>'
- topbar.innerHTML=ib('Меню','menu','menu','','mobile')+'<h1 class="grow">'+(view==='home'?'Обзор проекта':menu[view][0])+'</h1><span class="muted last">Обновлено в '+new Date(state.fetched).toLocaleTimeString('ru-RU')+'</span>'+ib('Обновить','refresh','refresh-cw')+(state.up?btn('Открыть Harness','visit','arrow-up-right','primary'):view==='home'?'':btn('Запустить','start','play','primary'))
+ '<div class="engine">'+ico('brand-docker')+'<span><b>Docker</b><small>'+(state.engine?'Подключён':'Нет соединения')+'</small></span>'+(account?'':ib('Выключить панель','shutdown','power'))+'</div></div>'
+ topbar.innerHTML=ib('Меню','menu','menu','','mobile')+'<h1 class="grow">'+(view==='home'?'Обзор проекта':menu[view][0])+'</h1><span class="muted last">Обновлено в '+new Date(state.fetched).toLocaleTimeString('ru-RU')+'</span>'+ib('Обновить','refresh','refresh-cw')+(state.system?.busy?'':state.up?btn('Открыть Harness','visit','arrow-up-right','primary'):view==='home'?'':btn('Запустить','start','play','primary'))
 }
 function rowState(r){
  if(!r||r.state!=='running')return tag('Остановлен','bad')
@@ -100,11 +104,12 @@ function model(){
 function home(){
  const {rows,boxes,up,engine}=state, n=rows.filter(r=>r.state==='running').length
  const ready=up&&['harness','gateway',...boxes.map(b=>b.box+'-tools')].every(k=>rows.some(r=>r.service===k&&r.state==='running'&&!/unhealthy|starting/.test(r.status)))
- const mode=!engine?'Docker недоступен':ready?'Проект запущен':n?'Частичный запуск':'Проект остановлен'
- const summary=engine?'Контейнеры в работе · '+n+' из '+(rows.length||boxes.length+2):'Проверьте подключение к Docker'
+ const mode=state.system?.busy?'Подготовка проекта':state.system?.status==='waiting'?'Ожидание ресурсов':!engine?'Docker недоступен':ready?'Проект запущен':n?'Частичный запуск':'Проект остановлен'
+ const summary=state.system?.status==='waiting'?'Достигнут лимит работающих проектов. Проект запустится автоматически.':engine?'Контейнеры в работе · '+n+' из '+(rows.length||boxes.length+2):'Проверьте подключение к Docker'
  return '<div class="split"><section class="hero">'+tag(ready?'Все службы доступны':n?'Требует внимания':'Неактивен',ready?'':'bad')+
- '<h2>'+mode+'</h2><p>'+summary+'</p><div class="row">'+(!engine?btn('Запустить Docker','docker','play','light'):ready?btn('Остановить','stop','square'):btn('Запустить проект','start','play','light'))+
- (engine?btn('Пересобрать','build','package'):'')+'</div></section>'+model()+'</div>'+
+ '<h2>'+mode+'</h2><p>'+summary+'</p><div class="row">'+(!engine?(account?'':btn('Запустить Docker','docker','play','light')):state.system?.busy?'':ready?btn('Остановить','stop','square'):btn('Запустить проект','start','play','light'))+
+ (!account&&engine?btn('Пересобрать','build','package'):'')+'</div></section>'+model()+'</div>'+
+ (account?'<div class="card sys-info">'+hint('Выпуск '+(state.system.applied||'—')+' · Генераций в работе '+state.system.queue.running+' · Ожидают '+state.system.queue.waiting)+(state.system.applied!==state.system.desired&&!state.system.busy?btn('Применить выпуск '+state.system.desired,'sys:applyMine','refresh-cw'):'')+(state.system.deadline?hint('Срок обновления '+date(state.system.deadline)):'')+'</div>':'')+
  section('Окружения',btn('Настроить','configEnv','settings-2','subtle'),boxes.length)+envTable()+
  section('Последние задания',btn('Все задания','go','arrow-right','subtle','jobs'))+'<div id="recent" class="card"></div>'
 }
@@ -187,6 +192,7 @@ function jobTable(rows,historical=false,ops=false){
  }).join('')||blank('Пока нет записей'))
 }
 function environmentsPage(){
+ if(account)return '<div class="row">'+btn('Выбрать окружения','configEnv','settings-2','primary')+btn('Программы','go','package','','programs')+'</div>'+section('Подключённые окружения')+envTable()+section('Службы Docker')+services()
  return '<div class="row">'+btn('Программы','go','package','','programs')+btn('Найти пакет Kali','packages','package-search')+btn('Настроить окружения','configEnv','settings-2')+btn('Собрать всё','build','package')+btn('Применить к проекту','start','refresh-cw')+'</div>'+
  section('Подключённые окружения')+envTable()+section('Службы Docker',btn('Состояние','status','activity','subtle'))+services()
 }
@@ -219,6 +225,7 @@ function mounts(list){
  return list.map((m,i)=>'<div class="row field mount"><div class="path-field"><input aria-label="Путь" placeholder="Абсолютный путь" value="'+esc(m.source)+'">'+browse('either')+'</div><input class="grow" aria-label="Имя внутри host" placeholder="Имя внутри host" value="'+esc(m.as)+'"><select class="grow" aria-label="Режим">'+opt('ro','Только чтение',m.mode)+opt('rw','Чтение и запись',m.mode)+'</select>'+ib('Убрать подключение','unmount','trash-2')+'</div>').join('')
 }
 function filesPage(){
+ if(account)return '<div id="explorer"></div>'
  return '<div class="gap"><div id="explorer"></div><details class="card pad" '+(filePanel?'':'open')+'><summary>Импорт и подключения с компьютера</summary><div class="gap field"><div><h2>Разовый импорт</h2>'+hint('Выберите файл или папку на компьютере, где запущена панель, или вставьте полный путь. Каталог передаётся вместе со скрытыми файлами. Выбирайте только данные, доступные агенту.')+
  '<div class="inline"><div class="path-field"><input aria-label="Путь для импорта" id="path" placeholder="'+(state.windows?'D:\\projects\\demo':'/home/user/demo')+'">'+browse('either')+'</div>'+btn('Импортировать','import','folder-input','primary')+'</div></div><div id="settings"></div></div></details></div>'
 }
@@ -234,8 +241,8 @@ async function loadSettings(key,n){
    hint('Только для проекта «'+project+'». Сейчас '+(!active?'Harness не запущен':active.routing==='strict'?'включён строгий режим':'действует обычный режим')+'.')+
    '<label>При следующем запуске<select id="routing">'+opt('off','Обычный режим',value?'on':'off')+opt('on','Строгий режим',value?'on':'off')+'</select></label>'+
    hint('В строгом режиме Bash отклоняет распознанные профильные команды и подсказывает агенту окружение. Файлы в tools/ доступны для обмена. Прямой запуск из общих папок ограничен через Linux Landlock.')+
-   hint('Сначала соберите новый образ Harness. Если ядро не поддерживает Landlock, выберите обычный режим. Применение пересоздаёт Harness и прерывает его процессы. Дождитесь окончания работы.')+
-   btn('Собрать Harness','build','package','','harness')
+   (account?hint('Применение настроек пересоздаёт Harness. Дождитесь окончания работы.'):hint('Сначала соберите новый образ Harness. Если ядро не поддерживает Landlock, выберите обычный режим. Применение пересоздаёт Harness и прерывает его процессы. Дождитесь окончания работы.')+
+   btn('Собрать Harness','build','package','','harness'))
  }
  if(key==='network')html='<h2>Выход в интернет</h2>'+hint('Общая политика HTTPS для Harness и Chromium. Канал PyPI настраивается отдельно в окружениях.')+'<label class="field">Режим<select id="net">'+opt('public','Публичные домены',value.mode)+opt('allowlist','Разрешённые домены',value.mode)+opt('off','Выключен',value.mode)+'</select></label><label class="field">Точные имена доменов, по одному в строке<textarea id="domains" rows="8">'+esc(value.domains.join('\n'))+'</textarea></label>'
  if(key==='environments')html='<h2>Конфигурация контейнеров</h2>'+hint('Используйте только доверенные образы. После изменения состава пересоберите проект и примените настройки.')+'<textarea id="boxes" aria-label="environments.json" class="mono" spellcheck="false">'+esc(pretty(value))+'</textarea>'
@@ -275,8 +282,8 @@ function browserPage(blocks,spaces=[]){
  scope+hint('Вкладка общая для диалогов проекта. Снимки и загрузки попадают в tools/browser/. Внутренняя песочница Chromium отключена. Используйте доверенные сайты.')+
  '<div class="inline"><input id="url" aria-label="Адрес" placeholder="https://example.com"><select id="profile" aria-label="Авторизация">'+opt('','Без авторизации')+blocks.map(k=>opt(k,k)).join('')+'</select>'+btn('Открыть в Chromium','navigate','globe','primary')+'</div>'+
  '<div class="row field">'+[['snapshot','Структура'],['text','Текст'],['screenshot','Снимок'],['console','Консоль'],['network','Сеть'],['reset','Закрыть вкладку']].map(([key,title])=>btn(title,'browserAction','','',key)).join('')+btn('Все команды','env','arrow-right','subtle','browser')+'</div></div>'+
- local+'<div class="card pad"><h2>Авторизация по cookies</h2>'+hint('Значения редактируются в локальном файле. Здесь показаны только имена блоков проекта. Загрузите блок перед открытием страницы с авторизацией. Каждая загрузка заменяет предыдущий набор.')+
- '<div class="inline"><select id="block" aria-label="Блок cookies">'+blocks.map(k=>opt(k,k)).join('')+opt('','Все блоки проекта')+'</select>'+btn('Загрузить','cookieLoad','download')+btn('Очистить','cookieClear','trash-2')+'</div><div class="row field">'+btn('Открыть файл cookies','cookieEdit','pencil')+btn('Обновить список','refresh','refresh-cw','subtle')+'</div></div></div>'
+ local+(account?'':'<div class="card pad"><h2>Авторизация по cookies</h2>'+hint('Значения редактируются в локальном файле. Здесь показаны только имена блоков проекта. Загрузите блок перед открытием страницы с авторизацией. Каждая загрузка заменяет предыдущий набор.')+
+ '<div class="inline"><select id="block" aria-label="Блок cookies">'+blocks.map(k=>opt(k,k)).join('')+opt('','Все блоки проекта')+'</select>'+btn('Загрузить','cookieLoad','download')+btn('Очистить','cookieClear','trash-2')+'</div><div class="row field">'+btn('Открыть файл cookies','cookieEdit','pencil')+btn('Обновить список','refresh','refresh-cw','subtle')+'</div></div>')+'</div>'
 }
 async function refresh(silent=false,reuse=false){
  const n=++seq
@@ -287,6 +294,7 @@ async function refresh(silent=false,reuse=false){
   if(n!==seq)return
   state=fresh
   chrome()
+  if(account&&Object.hasOwn(adminViews,view)){await admin.load(view);return}
   if(view==='mobile'){
    if(!mobile){page.innerHTML=blank('Перезапустите сервер панели.');return}
    await mobile.load(project,()=>n===seq)
@@ -338,15 +346,16 @@ async function refresh(silent=false,reuse=false){
    if(filePanel)filePanel($('#explorer'),state,{start:fileStart,token,esc,ico,btn,ib,bytes,label,date,dialog,modal,close,notice,error,hint,blank,isDialog:n=>n===dialogSeq})
    else $('#explorer').innerHTML=blank('Для доступа к файловому менеджеру перезапустите только сервер панели.')
   }
-  if(view==='settings'||view==='files')await loadSettings(view==='files'?'workspace':tab,n)
+  if(view==='settings'||view==='files'&&!account)await loadSettings(view==='files'?'workspace':tab,n)
  }catch(e){if(n===seq)page.innerHTML='<div class="error">'+esc(e.message)+'</div>'+btn('Повторить','refresh','refresh-cw')}
  finally{if(seq===n&&state)timer=setTimeout(tick,state.refresh*1000)}
 }
 function tick(){
- if(modal.open||document.hidden||['settings','files','browser','programs','spaces','mobile'].includes(view)){timer=setTimeout(tick,state.refresh*1000);return}
+ if(modal.open||document.hidden||Object.hasOwn(adminViews,view)||['settings','files','browser','programs','spaces','mobile'].includes(view)){timer=setTimeout(tick,state.refresh*1000);return}
  refresh(true)
 }
 function go(next,options){
+ if(account&&next==='settings')tab='routing'
  if(next==='files')fileStart=options
  if(['jobs','history'].includes(next))jobFilter=options||{}
  close();document.body.classList.remove('open')
@@ -366,7 +375,7 @@ function searchDialog(k,packages=false){
  const items=state.boxes.find(b=>b.box===k)
  dialog(packages?'Пакеты Kali':label(k),hint(packages?'Список из репозитория на момент сборки.':'Рабочая папка tools/'+k+'/ · '+(items?.count??'—')+' команд')+
  '<form id="searchform" class="inline"><input id="query" placeholder="Поиск по названию или описанию" aria-label="Поиск"><button class="primary">'+ico('search')+'Найти</button></form>'+
- (packages?'':'<div class="row field">'+btn('Запустить команду','newJob','play','',k)+btn('Пересобрать','build','package','',k)+'</div>')+'<div id="results"></div>',true)
+ (packages?'':'<div class="row field">'+btn('Запустить команду','newJob','play','',k)+(account?'':btn('Пересобрать','build','package','',k))+'</div>')+'<div id="results"></div>',true)
  $('#searchform').onsubmit=e=>{e.preventDefault();search(k,packages).catch(error)}
  $('#query').focus()
  search(k,packages).catch(error)
@@ -433,6 +442,9 @@ function request(action,data={},text=prompts[action]){
  return run(action,data)
 }
 async function click(action,val,el){
+ if(account&&action==='visit')return account.openChat(api)
+ if(account&&action==='configEnv')return admin.personal(state)
+ if(account&&action.startsWith('sys:'))return admin.click(action.slice(4),val)
  if(action==='allJobs')return go(view)
  if(action==='browse')return picker.open(el)
  if(action.startsWith('phone:'))return mobile.click(action.slice(6),el)
@@ -493,7 +505,12 @@ async function click(action,val,el){
   default:return request(action)
  }
 }
-Object.assign(actions,{browserAction:'Chromium',stdout:'Стандартный вывод',stderr:'Ошибки задания'},snapshotActions,packageActions)
+const admin=account?(await import('/admin-ui.js')).administration({esc,ico,btn,blank,tag,hint,notice,section,label,date,dialog,modal,close,confirmAction,page,account,go,run,error,current:v=>view===v}):null
+if(account){
+ for(const key of ['network','limits','environments'])delete tabs[key]
+ tab='routing'
+}
+Object.assign(actions,{apply:'Обновление проекта',tools:'Подключение окружений',browserAction:'Chromium',stdout:'Стандартный вывод',stderr:'Ошибки задания'},snapshotActions,packageActions)
 const picker=pathPicker?.({api,esc,ico,btn})
 const browse=(...args)=>picker?.button(...args)??''
 const snapshots=snapshotPanel?.({browse,page,modal,esc,ico,btn,tag,hint,blank,bytes,label,api,run,dialog,error,confirmAction,isDialog:n=>n===dialogSeq})

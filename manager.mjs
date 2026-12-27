@@ -1,3 +1,5 @@
+import {managed,installed} from './system/host.mjs'
+import {queueKey,composeFile} from './system/plan.mjs'
 import { openLocal } from './panel/platform.mjs'
 import { readLimits } from './runtime/limits.mjs'
 import { environments, toolServices, composePlan } from './environments.mjs'
@@ -29,7 +31,7 @@ function command(bin, args, { quiet, input, fd, env, timeout } = {}) {
 
 function composeArgs() {
   const name = composeName(project)
-  return ['compose', '-p', name, '-f', 'compose.yaml']
+  return ['compose', '-p', name, '-f', composeFile()]
 }
 function compose(args, opts = {}) {
   // Leave stdin free for imports and forwarding the gateway key.
@@ -69,7 +71,7 @@ async function modelStatus() {
 }
 function connectModel() {
   // The key never appears in compose configuration, command arguments or agent volumes.
-  exec('gateway', ['node', '-e', "const fs=require('node:fs');fs.writeFileSync('/tmp/strata.key',fs.readFileSync(0),{mode:0o600})"], { input: key() + '\n' })
+  exec('gateway', ['node', '-e', "const fs=require('node:fs');fs.writeFileSync('/tmp/strata.key',fs.readFileSync(0),{mode:0o600})"], { input: (managed()?queueKey(project):key()) + '\n' })
 }
 async function openHarness(open) {
   const mapping = compose(['port', 'gateway', '3082'], { quiet: true })
@@ -109,7 +111,7 @@ async function startLocked(open) {
   stopDetached()
   const snapshot = state(project)
   if (snapshot.pending) await (await import('./snapshots/docker.mjs')).assertStopped(composeName(project))
-  compose(['up', '-d', ...(snapshot.pending ? ['--force-recreate'] : []), '--wait', '--wait-timeout', String(limits().composeSeconds), 'harness'], { mounts })
+  compose(['up', '-d', ...(managed()?['--no-build','--pull','never']:[]), ...(snapshot.pending ? ['--force-recreate'] : []), '--wait', '--wait-timeout', String(limits().composeSeconds), 'harness'], { mounts })
   if (snapshot.pending) saveState(project,{...snapshot,pending:false})
   connectModel()
   await openHarness(open)
@@ -367,6 +369,10 @@ function stopProject() {
   })
 }
 async function main([action, ...args]) {
+  if(action==='serve'||action==='install'||action==='admin'||(action==='web'&&installed())){
+    return (await import('./system/main.mjs')).main(action,args)
+  }
+  if(installed()&&!managed()&&!['health','model','limits'].includes(action)&&!process.env.BOX_SNAPSHOT_STATE)throw Error('Используйте панель сервера или node manager.mjs admin')
   selectProject(process.env.BOX_PROJECT || 'default')
   if (action==='routing') {
     if (args.length>1 || (args.length && !['on','off','status'].includes(args[0]))) throw Error('routing on | off | status')

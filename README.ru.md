@@ -1,5 +1,7 @@
 # Harness Sandbox
 
+**[Многопользовательский режим](docs/Multiuser.ru.md)** · Вход по никнейму и паролю, личные проекты, системный PostgreSQL, общие образы и навыки. Ниже описан локальный режим.
+
 [Тесты и покрытие](docs/Testing.md)
 
 [English](README.md) · **Русский** · [Изоляция](docs/Isolation.ru.md) · [Подробное руководство](GUIDE.ru.md) · [Roadmap](ROADMAP.md)

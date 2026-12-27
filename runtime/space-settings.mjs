@@ -20,6 +20,21 @@ export function settings(){
     if(row.profile==='stories')row.profile='dialog'
   }
   const controls=new Set()
+  let common=[],published=''
+  function refresh(){
+    if(!process.env.BOX_SHARED_SKILLS)return
+    let raw=''
+    try {raw=readFileSync('/opt/shared-skills/active.json',safeRead)} catch {}
+    if(raw===published)return
+    published=raw
+    try {common=raw?JSON.parse(raw):[]}catch{common=[]}
+    for(const c of controls)c.invalidate()
+  }
+  if(process.env.BOX_SHARED_SKILLS)setInterval(refresh,3000).unref()
+  function catalogRows(){
+    refresh()
+    return state.catalog.concat(common)
+  }
   function update(fn){
     const next=structuredClone(state)
     fn(next)
@@ -35,7 +50,7 @@ export function settings(){
     if(key!==undefined)names.unshift('space:'+key)
     if(id)names.unshift('chat:'+id)
     const rows=names.map(name=>state.rules[name])
-    const selected=state.catalog.filter(item=>item.active && !item.revoked && choose(rows,item.name))
+    const selected=catalogRows().filter(item=>item.active && !item.revoked && choose(rows,item.name))
     return {name:names[0],local:rows[0]??{},profile:inherited(rows,'profile')??'default',
       enabled:selected.map(item=>item.name)}
   }
@@ -46,13 +61,14 @@ export function settings(){
       if(action==='profile'){
         row.profile=typeof value==='string' && (value==='default'||value==='auto'||Object.hasOwn(presets,value)) ? value : sampling(value)
       }else if(action==='skill'){
-        if(!catalog.some(item=>item.name===name)||!['auto','on','off'].includes(value))throw Error('Unknown skill or mode')
+        if(!catalogRows().some(item=>item.name===name)||!['auto','on','off'].includes(value))throw Error('Unknown skill or mode')
         row.skills[name]=value
       }else throw Error('Unknown setting')
     })
   }
   function install(base64){
     const {entries,body,...meta}=inspectZip(Buffer.from(base64,'base64'))
+    if(process.env.BOX_SHARED_SKILLS && meta.name.startsWith('shared-'))throw Error('Префикс shared- зарезервирован для общей библиотеки')
     const prior=state.catalog.filter(item=>item.name===meta.name)
     if(prior.some(item=>item.version===meta.version))throw Error('Такая версия уже установлена. Измените metadata.version в SKILL.md.')
     const path=mkdtempSync(directory(root)+'/skill-')
@@ -77,7 +93,7 @@ export function settings(){
       control.signal.addEventListener('abort',()=>controls.delete(control),{once:true})
       const available=()=>{
         const {enabled}=scope(key,id)
-        return state.catalog.filter(item=>item.active&&enabled.includes(item.name))
+        return catalogRows().filter(item=>item.active&&!item.revoked&&enabled.includes(item.name))
       }
       const candidate=item=>({name:item.name,description:item.description,source:'custom',rank:100,
         provider:'sandbox',locator:item.id,invocation:{modelInvocable:true,userInvocable:true},
@@ -96,6 +112,6 @@ export function settings(){
     })
   }
   return {bind,scope,change,install,select,revoke,
-    inspect:id=>state.catalog.find(item=>item.id===id)?.body,
-    list:()=>({project:scope(),presets,ranges,catalog:state.catalog.map(({body,...item})=>item)})}
+    inspect:id=>catalogRows().find(item=>item.id===id)?.body,
+    list:()=>({project:scope(),presets,ranges,catalog:catalogRows().map(({body,...item})=>item)})}
 }

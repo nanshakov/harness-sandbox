@@ -99,12 +99,13 @@ export function packagePanel({ browse = () => '', page, modal, esc, ico, btn, op
       actionButton('Очистить кэш', 'form', 'trash-2', '', 'clean', !data.online) +
       '</div></section>' + system +
       '<section class="card program-side-section"><div class="program-side-heading">' + ico('boxes') + '<h3>Дополнительные окружения</h3></div>' +
-      Object.entries(profiles).map(([key, [title, description, icon]]) => {
+      (data.availableProfiles&&!Object.keys(profiles).some(k=>data.availableProfiles.includes(k))?'<p>Администратор может добавить Office и Media в общий выпуск.</p>':'')+
+      Object.entries(profiles).filter(([key])=>!data.availableProfiles||data.availableProfiles.includes(key)).map(([key, [title, description, icon]]) => {
         const enabled = data.profiles?.includes(key)
         return '<div class="program-profile"><div class="row">' + ico(icon) + '<strong class="grow">' + title + '</strong>' +
           (enabled ? tag('Подключено') : actionButton('Подключить', 'profile', '', '', key)) +
           '</div><p>' + esc(description) + '</p></div>'
-      }).join('') + (data.profiles?.length ? btn('Сборка и запуск', 'go', 'arrow-right', 'subtle', 'env') : '') + '</section></div>'
+      }).join('') + (data.profiles?.length ? btn(data.availableProfiles?'Окружения':'Сборка и запуск', 'go', 'arrow-right', 'subtle', 'env') : '') + '</section></div>'
   }
 
   function inventoryPanel() {
@@ -156,7 +157,7 @@ export function packagePanel({ browse = () => '', page, modal, esc, ico, btn, op
         (box === 'harness' && key === 'system' ? 'Создание окружений</strong><small>Запросы на новые контейнеры через Builder.' : title + '</strong><small>' + description) + '</small></span><select name="' + key + '">' +
         Object.entries(modes).filter(([mode]) => mode !== 'auto' || !['remove', 'system'].includes(key))
           .map(([mode, name]) => opt(mode, name, data.policy[key] || 'ask')).join('') + '</select></label>').join('') +
-      (box === 'harness' ? '' : '<label class="program-policy-row program-policy-check"><span><strong>HTTPS для окружения</strong>' +
+      (box === 'harness' || data.availableProfiles ? '' : '<label class="program-policy-row program-policy-check"><span><strong>HTTPS для окружения</strong>' +
         '<small>Зависит от общего сетевого режима проекта. У Python отдельная настройка доступа к PyPI.</small>' +
         '</span><input type="checkbox" name="network"' + (data.policy.network ? ' checked' : '') + '></label>') +
       '<div class="program-policy-footer">' + actionButton('Сохранить правила', 'savePolicy', 'save', 'primary') +
@@ -433,6 +434,7 @@ export function packagePanel({ browse = () => '', page, modal, esc, ico, btn, op
   function connectProfile(profile) {
     const entry = profiles[profile]
     if (!entry) return
+    if(data.availableProfiles)return run('packageProfile',{profile})
     settingsConfirmation('Подключить ' + entry[0], entry[1] + ' Профиль будет добавлен в конфигурацию окружений. Для запуска соберите образ и примените настройки к проекту.', 'Подключить', async () => {
       await api('packageProfile', { profile, confirm: true })
       return 'Профиль подключён. Соберите образ и запустите проект.'

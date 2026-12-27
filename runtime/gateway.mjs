@@ -40,7 +40,7 @@ const server = http.createServer(async (req, res) => {
   const headers = { 'content-type': 'application/json' }
   if (key) headers.authorization = 'Bearer ' + key
   const outbound = http.request({
-    hostname: 'host.docker.internal', port: 8091, method: req.method,
+    hostname: 'host.docker.internal', port: Number(process.env.BOX_MODEL_PORT||8091), method: req.method,
     path: req.url, headers, timeout: L.upstreamSeconds * 1000,
   }, response => {
     res.writeHead(response.statusCode, {

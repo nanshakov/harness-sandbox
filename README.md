@@ -1,5 +1,7 @@
 # Harness Sandbox
 
+**[Multi-user server setup (in Russian)](docs/Multiuser.ru.md)** · Sign in with a username and password. Each user gets a separate project. Administrators manage users, images and shared skills. The instructions below cover the single-user mode.
+
 [Tests and coverage](docs/Testing.md)
 
 **English** · [Русский](README.ru.md) · [Isolation guide](docs/Isolation.en.md) · [Руководство](GUIDE.ru.md) · [Roadmap](ROADMAP.md)

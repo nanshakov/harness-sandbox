@@ -8,11 +8,11 @@ import { randomUUID } from 'node:crypto'
 
 // Only an explicitly opted-in project enters the Docker path. The CLI
 // rechecks eligibility under the same lock used by manual operations.
-export function startSchedules() {
+export function startSchedules(registered=localProjects) {
   let timer, closed = false
   async function poll() {
     try {
-      for (const project of localProjects()) {
+      for (const project of await registered()) {
         if (closed || !due(state(project))) continue
         const L = readLimits()
         const op = {id:randomUUID(), project, action:'snapshotCreate', started:Date.now(), code:null, output:''}

@@ -47,16 +47,16 @@ export function spacePanel(ui){
     return section('Реестр проекта','',active.length)+'<div class="ws-layout"><div class="card">'+(active.map(item=>{
       const versions=d.catalog.filter(v=>v.name===item.name)
       const mode=scoped.local.skills?.[item.name]||'auto'
-      return '<div class="pad"><div class="row"><b class="grow">'+esc(item.name)+'</b>'+ (item.revoked?tag('Версия отозвана','bad'):scoped.enabled.includes(item.name)?tag('Включён'):'<span class="muted">Выключен</span>')+'</div>'+
+      return '<div class="pad"><div class="row"><b class="grow">'+esc(item.shared?'Общий · '+item.name.slice(7):item.name)+'</b>'+  (item.revoked?tag('Версия отозвана','bad'):scoped.enabled.includes(item.name)?tag('Включён'):'<span class="muted">Выключен</span>')+'</div>'+
         hint(item.description)+'<div class="row"><select data-skill="'+esc(item.name)+'" aria-label="'+esc(item.name)+'">'+
         opt('auto',scoped===d.project?'В реестре':'Наследовать',mode)+opt('on','Включить',mode)+opt('off','Выключить',mode)+'</select>'+
-        button('Инструкция · '+item.version,'inspect','file-text','subtle',item.id)+button(item.revoked?'Вернуть версию':'Отозвать версию','revoke','','subtle',item.id)+'</div>'+
+        button('Инструкция · '+item.version,'inspect','file-text','subtle',item.id)+(item.shared?'':button(item.revoked?'Вернуть версию':'Отозвать версию','revoke','','subtle',item.id))+'</div>'+
         (versions.length>1?'<div class="row field">'+versions.map(v=>button(v.version,'version','','',v.id)).join('')+'</div>':'')+'</div>'
     }).join('')||blank('Загрузите первый навык. Затем выберите, где его включить.'))+'</div>'+
     '<div class="card pad"><label id="ws-drop">Перетащите ZIP сюда<span>или выберите файл</span><input id="ws-zip" type="file" accept=".zip"></label>'+
     hint('Один SKILL.md и дополнительные файлы. До '+d.maxZip+' МиБ. Навык появится в реестре выключенным. Подключайте только проверенные инструкции.')+
-    '<h3>Входящая папка</h3><code>'+esc(d.folder)+'</code>'+hint('Положите сюда ZIP и обновите список. Импортируйте нужную версию вручную.')+
-    d.names.map(name=>button(name,'inbox','download','field',name)).join('')+button('Обновить список','refresh','refresh-cw','subtle field')+'</div></div>'
+    (d.folder?'<h3>Входящая папка</h3><code>'+esc(d.folder)+'</code>'+hint('Положите сюда ZIP и обновите список. Импортируйте нужную версию вручную.')+
+    d.names.map(name=>button(name,'inbox','download','field',name)).join('')+button('Обновить список','refresh','refresh-cw','subtle field'):hint('Общие навыки публикует администратор. Загруженные здесь ZIP доступны только вам.'))+'</div></div>'
   }
   function profiles(){
     const row=focus(),value=row.local.profile??'auto'

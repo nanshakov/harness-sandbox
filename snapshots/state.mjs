@@ -60,6 +60,10 @@ export function applyVolumes(graph, project) {
     graph.volumes[key] = {external:true, name}
   }
   for (const [service, image] of Object.entries(active.images)) {
+    if(process.env.BOX_MULTIUSER){
+      const record=active.packageBuilder?.[service]
+      if(![record?.current,record?.previous].some(r=>r?.image===image&&image.startsWith('localhost/harness-packages/'+project+'/')))throw Error('Неизвестный проектный образ')
+    }
     if (Object.hasOwn(graph.services, service)) Object.assign(graph.services[service], {image, pull_policy:'never'})
   }
   return graph

@@ -14,6 +14,8 @@ import { composeName, localProjects, projectPattern } from '../snapshots/state.m
 import { list as snapshotList } from '../snapshots/manager.mjs'
 import { routingEnabled, routingPath, setRouting } from '../routing.mjs'
 
+import {managed,childEnv} from '../system/host.mjs'
+
 const cwd = resolve(import.meta.dirname,'..')
 const windows = process.platform === 'win32'
 const prefix = composeName('default')
@@ -41,7 +43,7 @@ function string(value) {
   ensure(typeof value === 'string' && !value.includes('\0'))
   return value
 }
-const env = project => ({...process.env,BOX_PROJECT:project})
+const env = project => managed()?childEnv(project):({...process.env,BOX_PROJECT:project})
 async function read(bin,args,project,timeout) {
   const L = readLimits()
   try {
@@ -60,22 +62,22 @@ function records(project) {
 
 async function overview(project) {
   const L = readLimits()
-  const projects = new Set(['default',project,...localProjects()])
+  const projects = new Set(managed()?[project]:['default',project,...localProjects()])
   const model = manager(project,'health').catch(()=>'unknown')
   let rows = [], engine = true, error
   try {
-    const result = await docker(project,'ps','-a','--filter','label=com.docker.compose.project','--format','{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}|{{.Names}}|{{.Image}}|{{.Label "io.harness.worker-routing"}}')
+    const result = await docker(project,'ps','-a','--filter','label=com.docker.compose.project'+(managed()?'='+composeName(project):''),'--format','{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}|{{.Names}}|{{.Image}}|{{.Label "io.harness.worker-routing"}}')
     for (const line of result.split(/\r?\n/)) {
       const [group,service,state,status,container,image,routing] = line.split('|')
-      if (group.startsWith(prefix+'-') && projectPattern.test(group.slice(prefix.length+1))) projects.add(group.slice(prefix.length+1))
+      if (!managed() && group.startsWith(prefix+'-') && projectPattern.test(group.slice(prefix.length+1))) projects.add(group.slice(prefix.length+1))
       if (group===composeName(project) && service) rows.push({service,state,status,container,image,routing})
     }
   } catch(e) {engine=false; error=e.message}
   const up = rows.some(r=>r.service==='harness' && r.state==='running')
   const inventory = up ? await tool(project,'boxes').then(JSON.parse).catch(e=>{error=e.message; return []}) : []
   const boxes = Object.entries(environments(project)).map(([box,settings])=>({box,...settings,...inventory.find(b=>b.box===box)}))
-  return {project,projects:[...projects],engine,rows,boxes,up,model:await model,windows,error,
-    network:readNetwork().mode,refresh:L.panelRefreshSeconds,poll:L.jobPollMs,operations:records(project),tests}
+  return {project,projects:[...projects],engine,rows,boxes,up,model:await model,windows:windows&&!managed(),error,
+    network:readNetwork().mode,refresh:L.panelRefreshSeconds,poll:L.jobPollMs,operations:records(project),tests:managed()?[]:tests}
 }
 
 function config(project,key) {

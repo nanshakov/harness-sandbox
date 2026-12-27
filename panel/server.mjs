@@ -12,7 +12,7 @@ import { mobileAccess } from './mobile.mjs'
 import { fileManager } from './files.mjs'
 
 const host='127.0.0.1'
-const resources=new Map([
+export const resources=new Map([
   ['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/app.css',['app.css','text/css']],
   ['/packages-ui.js',['packages-ui.js','text/javascript']],
   ['/snapshot-ui.js',['snapshot-ui.js','text/javascript']],
@@ -32,6 +32,7 @@ function state(port) {
 }
 
 export async function startPanel(port=readLimits().panelPort,token=randomBytes(32).toString('base64url')) {
+  if(port!==0&&(await import('../system/host.mjs')).installed())throw Error('Используйте серверную панель')
   const instance=randomUUID()
   const files=fileManager()
   const mobile=mobileAccess()
