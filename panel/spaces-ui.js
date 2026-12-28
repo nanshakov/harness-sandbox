@@ -4,7 +4,7 @@ export function spacePanel(ui){
   const button=(text,action,icon='',cls='',value='')=>btn(text,'space:'+action,icon,cls,value)
   const profileName=p=>typeof p==='object'?'Свой профиль':({default:'Как в модели',code:'Код',dialog:'Диалог',auto:'Наследовать'})[p]
   const profileLabel={temperature:'Температура',top_p:'Top P',top_k:'Top K',min_p:'Min P',repetition_penalty:'Штраф за повторение',presence_penalty:'Штраф за присутствие',frequency_penalty:'Частотный штраф'}
-  let project,d,key,sessionId,tab='chats',live,busy=false
+  let project,d,key,sessionId,tab='chats',live,busy=false,models
   const store=()=>localStorage.setItem('ws:'+project,key)
   const current=()=>d.spaces.find(s=>s.key===key)
   const focus=()=>sessionId==='@'?d.project:current()?.chats.find(c=>c.id===sessionId)||current()||d.project
@@ -30,7 +30,8 @@ export function spacePanel(ui){
       button('Новый диалог','chat','plus','primary')+'</div>'+hint('Новый чат начнётся с чистой историей в этой папке. Для передачи решений между чатами используйте /handoff и откройте HANDOFF.md в следующем чате.')+
       '<div class="row">'+button('Файлы Harness','files','folders','','harness')+d.boxes.map(box=>button(label(box),'files','','',box)).join('')+'</div></div>'+
       section('Диалоги',button('Задания области','jobs','list-checks','subtle')+button('Журнал','history','history','subtle'),ws.chats.length)+
-      '<div class="card">'+(ws.chats.map(chat=>'<div class="pad ws-chat"><div class="grow"><b>'+esc(chat.title)+'</b><small>'+esc(chat.id)+'</small></div><div class="row">'+
+      '<div class="card">'+(ws.chats.map(chat=>'<div class="pad ws-chat"><div class="grow"><b>'+esc(chat.title)+'</b><small>'+esc(chat.id)+'</small>'+
+        (models?modelSummary(ws.key,chat.id):'')+'</div><div class="row">'+
         button('Навыки · '+chat.enabled.length,'skills','','',chat.id)+button(profileName(chat.profile),'profile','settings-2','',chat.id)+
         button('Задания','jobs','list-checks','subtle',chat.id)+button('Журнал','history','history','subtle',chat.id)+'</div></div>').join('')||
         blank('Здесь появятся диалоги этой области. Создайте первый диалог.'))+'</div>'+
@@ -58,11 +59,31 @@ export function spacePanel(ui){
     (d.folder?'<h3>Входящая папка</h3><code>'+esc(d.folder)+'</code>'+hint('Положите сюда ZIP и обновите список. Импортируйте нужную версию вручную.')+
     d.names.map(name=>button(name,'inbox','download','field',name)).join('')+button('Обновить список','refresh','refresh-cw','subtle field'):hint('Общие навыки публикует администратор. Загруженные здесь ZIP доступны только вам.'))+'</div></div>'
   }
+  const titleOf=m=>m?m.name+' · '+m.remote_id:'Модель недоступна'
+  function modelSummary(area,id){
+    const m=selection({key:area,sessionId:id}).current
+    return '<small>'+esc((m&&m.provider!=='strata'?'Внешняя модель · ':'')+titleOf(m))+'</small>'
+  }
+  function selection({key:area='*',sessionId:id=''}=target()){
+    const at=(w,c)=>models.choices.find(s=>s.workspace===w&&s.chat===c)?.model
+    const find=id=>models.models.find(m=>m.id===id)
+    const inherited=find((id&&at(area,''))||(area!=='*'&&at('*',''))||models.preferred)
+    const saved=at(area,id)
+    return {saved,inherited,current:saved?find(saved):inherited}
+  }
+  function modelForm(){
+    const {saved,inherited,current}=selection()
+    return section('Модель')+'<section class="card pad llm-pick"><label>Модель для выбранного уровня<select id="ws-model">'+
+      opt('','Наследовать · '+titleOf(inherited),saved||'')+
+      (saved&&!current?opt(saved,'Выбранная модель недоступна',saved):'')+
+      models.models.map(m=>opt(m.id,titleOf(m)+(m.provider==='strata'?'':' · внешняя'),saved)).join('')+'</select></label>'+
+      '<div id="ws-model-info"></div><div class="actions">'+button('Применить модель','saveModel','check','primary')+'</div></section>'
+  }
   function profiles(){
     const row=focus(),value=row.local.profile??'auto'
     const mode=typeof value==='object'?'custom':value
     const values=typeof row.profile==='object'?row.profile:d.presets[row.profile]||d.presets.code
-    return section('Параметры генерации')+'<div class="card pad"><div class="row"><div class="grow"><h3>'+esc(d.model)+'</h3>'+hint('Сейчас · '+profileName(row.profile))+'</div><select id="ws-profile" aria-label="Профиль">'+
+    return (models?modelForm():'')+section('Параметры генерации')+'<div class="card pad"><div class="row"><div class="grow"><h3>'+esc(models?titleOf(selection().current):d.model)+'</h3>'+hint('Сейчас · '+profileName(row.profile))+'</div><select id="ws-profile" aria-label="Профиль">'+
       ['auto','default',...Object.keys(d.presets),'custom'].map(k=>opt(k,k==='custom'?'Свой профиль':profileName(k),mode)).join('')+'</select></div>'+
       '<div id="ws-tuning"><div class="ws-sliders">'+Object.entries(d.ranges).map(([k,[min,max,step]])=>
         '<label>'+profileLabel[k]+'<output>'+values[k]+'</output><input type="range" data-setting="'+k+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+values[k]+'"></label>').join('')+
@@ -71,6 +92,15 @@ export function spacePanel(ui){
       '<div class="actions">'+button('Сохранить профиль','saveProfile','settings-2','primary')+'</div></div>'
   }
   function bindProfile(){
+    if(models){
+      const field=$('#ws-model')
+      field.onchange=()=>{
+        const m=field.value?models.models.find(m=>m.id===field.value):selection().inherited
+        $('#ws-model-info').innerHTML=m?hint('Контекст · '+m.context_tokens+' токенов. Ответ до '+m.output_tokens+' токенов.')+
+          (m.provider==='strata'?hint('Локальная Strata'):'<p class="llm-warn">Внешний API может получить историю текущего диалога, фрагменты файлов и результаты инструментов.</p>'):hint('Модель отключена или доступ отозван. Выберите другую.')
+      }
+      field.onchange()
+    }
     const menu=$('#ws-profile'),thinking=$('#ws-thinking')
     const sliders=[...page.querySelectorAll('[data-setting]')]
     function sync(){
@@ -124,6 +154,20 @@ export function spacePanel(ui){
   }
   async function click(action,value){
     const ws=current()
+    if(action==='saveModel'){
+      const id=$('#ws-model').value
+      const selected=id?models.models.find(m=>m.id===id):selection().inherited
+      if(!selected)throw Error('Выберите доступную модель')
+      const input={...target(),model:id||null,confirmExternal:selected.provider!=='strata'}
+      const saveModel=async()=>{
+        models=await api('llmChoose',{project,confirm:true,input})
+        close()
+        render()
+        notice('Выбор модели сохранён для следующих запросов')
+      }
+      if(input.confirmExternal)return confirmAction('Передавать данные внешней модели?',titleOf(selected)+' получит запросы, историю и результаты инструментов на выбранном уровне. Это касается и диалогов, наследующих настройку.',saveModel)
+      return saveModel()
+    }
     if(action==='tab'){tab=value;sessionId=undefined;return render()}
     if(['skills','profile'].includes(action)){tab=action;sessionId=value;return render()}
     if(action==='files')return go('files',{box:value,parts:[...(value==='harness'?['workspace']:[]),...(key?['spaces',key]:[])]})
@@ -163,8 +207,9 @@ export function spacePanel(ui){
     if(project!==p){tab='chats';sessionId=undefined}
     project=p;live=valid
     page.innerHTML=blank('Загрузка рабочих областей…')
-    const next=await call({action:'list'})
+    const [next,catalog]=await Promise.all([call({action:'list'}),ui.account?api('llmCatalog',{project:p}):null])
     if(!valid())return
+    models=catalog
     d=next
     key=localStorage.getItem('ws:'+p)
     if(!current())key=d.spaces[0]?.key

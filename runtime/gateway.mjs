@@ -38,10 +38,11 @@ const server = http.createServer(async (req, res) => {
   }
   // Rebuild headers, never follow redirects or accept an upstream URL.
   const headers = { 'content-type': 'application/json' }
+  if(process.env.BOX_MODEL_PORT&&req.headers['x-harness-scope'])headers['x-harness-scope']=req.headers['x-harness-scope']
   if (key) headers.authorization = 'Bearer ' + key
   const outbound = http.request({
     hostname: 'host.docker.internal', port: Number(process.env.BOX_MODEL_PORT||8091), method: req.method,
-    path: req.url, headers, timeout: L.upstreamSeconds * 1000,
+    path: req.url, headers, timeout: (process.env.BOX_MODEL_PORT?7300:L.upstreamSeconds) * 1000,
   }, response => {
     res.writeHead(response.statusCode, {
       'content-type': response.headers['content-type'] || 'application/json',
@@ -52,7 +53,7 @@ const server = http.createServer(async (req, res) => {
   })
   outbound.on('timeout', () => outbound.destroy())
   outbound.on('error', () => {
-    if (!res.headersSent) res.writeHead(502).end('Strata on Windows is unavailable')
+    if (!res.headersSent) res.writeHead(502).end('Model gateway is unavailable')
     else res.destroy()
   })
   res.on('close', () => outbound.destroy())

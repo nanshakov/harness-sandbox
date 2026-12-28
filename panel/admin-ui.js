@@ -1,6 +1,8 @@
+import {providerPanel} from './provider-ui.js'
 export function administration(ui){
   const {esc,ico,btn,blank,tag,hint,notice,section,label,date,dialog,modal,close,confirmAction,page,account,go,run,error}=ui
   const post=data=>account.post('/admin',data)
+  const providers=providerPanel(ui,post)
   const button=(text,action,val='',cls='',icon='')=>btn(text,'sys:'+action,icon,cls,val)
   const field=(title,key,type='text',extra='')=>'<label>'+esc(title)+'<input name="'+key+'" type="'+type+'" '+extra+'></label>'
   const check=(title,key,checked=false)=>'<label class="sys-check"><input type="checkbox" name="'+key+'" '+(checked?'checked':'')+'>'+esc(title)+'</label>'
@@ -72,6 +74,7 @@ export function administration(ui){
   async function load(view){
     tab=view
     const n=++revision
+    if(view==='providers')return providers.load()
     const data=await post({action:'list'})
     if(n!==revision||!ui.current(view))return
     rows=data
@@ -87,6 +90,7 @@ export function administration(ui){
       async data=>{await account.post('/auth/password',data);location.replace('/')})
   }
   async function click(action,id){
+    if(action.startsWith('llm'))return providers.click(action,id)
     if(action==='profile')return profile()
     if(action==='logout')return account.signOut()
     if(action==='applyMine')return confirmAction('Обновить проект','Контейнеры будут обновлены после проверки активных заданий.',()=>run('apply'))
@@ -114,12 +118,17 @@ export function administration(ui){
     if(action==='build'){
       const current=rows.releases.find(r=>r.status==='active').manifest
       const names=Object.keys(current.images)
-      const targets=[['all','Пересобрать все'],['template','Только шаблон'],...[...new Set([...names,'office','media'])].map(k=>[k,label(k)]),['external','Добавить внешний образ']]
-      return form('Подготовить выпуск',field('Название','title','text','required maxlength="90"')+choose('Что собрать','target',targets,'all')+
+      const targets=[['all','Пересобрать все'],['template','Только шаблон'],['@server','Обновить адаптеры Harness и Gateway'],...[...new Set([...names,'office','media'])].map(k=>[k,label(k)]),['external','Добавить внешний образ']]
+      form('Подготовить выпуск',field('Название','title','text','required maxlength="90"')+choose('Что собрать','target',targets,'all')+
         field('Имя нового внешнего обработчика','name')+field('Внешняя основа с @sha256','source')+
         check('Загрузить свежие основы и отключить кэш','clean',true)+check('Обновить пакеты ОС во встроенных образах (APT upgrade)','upgrade')+hint('По умолчанию в новых проектах')+
         tools(names.filter(k=>!['gateway','harness'].includes(k)),current.defaults),
         data=>update({action,title:data.title,target:data.target==='external'?data.name:data.target,source:data.source,clean:!!data.clean,upgrade:!!data.upgrade,defaults:selected(data)}),'Подготовить')
+      const fields=modal.querySelector('form').elements
+      fields.target.onchange=()=>{
+        for(const key of ['clean','upgrade'])fields[key].disabled=fields.target.value==='@server'
+      }
+      return
     }
     if(action==='assign'){
       const release=rows.releases.find(row=>String(row.id)===id)

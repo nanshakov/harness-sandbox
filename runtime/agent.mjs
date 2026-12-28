@@ -38,7 +38,7 @@ const config = [
   { id: 'ui-sidebar-browser', disabled: false },
   { id: 'bash-sandbox', config: { timeoutMs: L.bashSeconds * 1000, maxTimeoutMs: L.bashMaxSeconds * 1000 } },
   { id: 'llm-pi-ai', config: { providers: { strata: {
-    displayName: 'Strata · Harness', api: 'openai-completions',
+    displayName: process.env.BOX_SHARED_SKILLS?'Harness · Выбор в панели':'Strata · Harness', api: 'openai-completions',
     baseURL: 'http://127.0.0.1:8091/v1', apiKeyEnv: 'BOX_MODEL_KEY',
     compat: { supportsDeveloperRole: false, maxTokensField: 'max_tokens' },
     models: [{ id: MODEL_ID, name: MODEL_ID, contextWindow, maxTokens: L.replyTokens }],

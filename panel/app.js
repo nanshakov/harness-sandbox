@@ -30,7 +30,7 @@ const menu={
 const actions={visit:'Открыть Harness',start:'Запуск проекта',stop:'Остановка проекта',build:'Сборка образов',model:'Запуск модели',docker:'Запуск Docker','clear-cache':'Сброс кэша WSL','apply-wsl':'Применить лимиты WSL',import:'Импорт',cookieLoad:'Загрузка cookies',cookieEdit:'Редактор cookies',cookieClear:'Удаление сессии из памяти',logs:'Результат вызова',retry:'Повтор задания',cancel:'Отмена задания',jobStatus:'Состояние задания',config:'Конфигурация Compose',status:'Состояние Docker',mounts:'Подключения',run:'Запуск задания',test:'Проверка',shutdown:'Выключение панели',packages:'Пакеты Kali',search:'Каталог команд'}
 const prompts={stop:'Запущенные процессы прервутся. Рабочие тома сохранятся.',start:'Docker применит текущие настройки. При пересоздании контейнера его задания прервутся.',build:'Сборка может скачать пакеты и занять время. После неё примените изменения.',model:'Запустить локальную модель через PowerShell? Потребуется видеопамять.', 'clear-cache':'Сброс затронет кэш всех проектов WSL. Docker и WSL продолжат работать.', 'apply-wsl':'Обновить общий файл .wslconfig? Лимиты вступят в силу при следующем полном запуске WSL.',retry:'Команда повторится с текущими файлами и может снова изменить данные.',cancel:'Остановить выполнение этого задания?',cookieClear:'Закрыть вкладку и отозвать все блоки из памяти браузера? Исходный файл останется.',cookieLoad:'Все диалоги проекта смогут действовать от вашего имени. Открытая вкладка закроется.',shutdown:'Выключатся панель управления и мобильный доступ. Контейнеры и их задания продолжат работу.'}
 const account=globalThis.harnessAccount
-const adminViews={users:['Пользователи','users'],images:['Образы и шаблоны','boxes'],library:['Общие навыки','book-open'],projects:['Проекты и операции','activity']}
+const adminViews={users:['Пользователи','users'],providers:['Провайдеры и модели','server'],images:['Образы и шаблоны','boxes'],library:['Общие навыки','book-open'],projects:['Проекты и операции','activity']}
 if(account?.role==='admin')Object.assign(menu,adminViews)
 if(!account&&location.hash.length>1){
  sessionStorage.setItem('panelKey',location.hash.slice(1))
@@ -98,6 +98,12 @@ function envTable(){
  }).join('')||blank('Окружения не подключены'))+'</div>'
 }
 function model(){
+ if(account){
+  const m=state.system.projectModel
+  const status=m?.provider==='strata'?({offline:'Сервер выключен',loaded:'Модель загружена',unloaded:'Модель выгружена',unknown:'Статус неизвестен'}[state.model]||'Локальная модель'):'Внешний провайдер'
+  return '<div class="model card"><div class="heading">'+ico('cpu')+'Модель проекта</div><div><b>'+esc(m?m.name+' · '+m.remote_id:'Модель недоступна')+'</b>'+
+   hint(m?status+(m.provider==='strata'?' · У области и диалога может быть свой выбор':' · Запросы и история передаются провайдеру'):'Выберите разрешённую модель или обратитесь к администратору')+'</div>'+btn('Рабочие области','go','layers','','spaces')+'</div>'
+ }
  const [title,desc]=({offline:['Сервер недоступен','Нет ответа на порту 8091'],loaded:['Модель загружена','Strata · порт 8091'],unloaded:['Модель выгружена','Сервер Strata доступен'],unknown:['Статус неизвестен','Проверьте API сервера']})[state.model]
  return '<div class="model card"><div class="heading">'+ico('cpu')+'Локальная модель</div><div><b>'+esc(title)+'</b><p class="muted">'+esc(desc)+'</p></div>'+(state.windows&&state.model!=='loaded'?btn('Запустить модель','model','play'):btn('Проверить состояние','refresh','refresh-cw'))+'</div>'
 }
@@ -515,7 +521,7 @@ const picker=pathPicker?.({api,esc,ico,btn})
 const browse=(...args)=>picker?.button(...args)??''
 const snapshots=snapshotPanel?.({browse,page,modal,esc,ico,btn,tag,hint,blank,bytes,label,api,run,dialog,error,confirmAction,isDialog:n=>n===dialogSeq})
 const mobile=mobilePanel?.({page,modal,esc,btn,opt,tag,hint,date,section,api,dialog,close,notice,go,confirmAction,isDialog:n=>n===dialogSeq})
-const spaces=spacePanel?.({page,modal,esc,ico,btn,opt,tag,hint,section,blank,label,api,token,dialog,error,close,notice,go,confirmAction,isDialog:n=>n===dialogSeq})
+const spaces=spacePanel?.({page,modal,esc,ico,btn,opt,tag,hint,section,blank,label,api,token,dialog,error,close,notice,go,confirmAction,account,isDialog:n=>n===dialogSeq})
 const programs=packagePanel?.({browse,page,modal,esc,ico,btn,opt,tag,hint,blank,bytes,label,date,api,run,dialog,error,close,notice,refresh:reuse=>refresh(true,reuse),isDialog:n=>n===dialogSeq})
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-do]')

@@ -6,14 +6,16 @@ import {execFile} from 'node:child_process'
 import {readLimits} from '../runtime/limits.mjs'
 
 export const root=resolve(import.meta.dirname,'..')
+export const defaultModel=()=>process.env.MODEL_ID||readFileSync(join(root,'compose.managed.yaml'),'utf8').match(/MODEL_ID:-([^}]+)/)[1]
 export const dir=join(root,'.local/system')
 export const siteFile=join(dir,'site.json')
 export const installed=()=>existsSync(siteFile)
 export const shared=join(dir,'published')
 export const secret=()=>randomBytes(32).toString('base64url')
-export function initSecret(name){
+export function initSecret(name,create=true){
   mkdirSync(dir,{recursive:true,mode:0o700})
   const file=join(dir,name)
+  if(!create&&!existsSync(file))throw Error('Отсутствует секрет установки '+name+'. Восстановите файл из резервной копии.')
   if(!existsSync(file))writeFileSync(file,secret(),{flag:'wx',mode:0o600})
   const value=readFileSync(file,'utf8').trim()
   if(!/^[A-Za-z0-9_-]{43}$/.test(value))throw Error('Повреждён секрет установки')

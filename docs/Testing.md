@@ -33,6 +33,12 @@ try { node test/environment-create.mjs } finally { Remove-Item Env:TEST_APT }
 
 Измеряются исполняемые строки JavaScript из корня проекта, `runtime`, `builder`, `snapshots` и `panel`, включая незагруженные модули. В отчёт входят процессы Node на компьютере и записи V8 из Chrome в браузерных прогонах. Исполнение внутри контейнеров не передаёт счётчики в отчёт, хотя интеграционные тесты проверяют ответы. За пределами метрики остаются шаблон React, C, Python, скрипты оболочки, тесты и генераторы документации. Сравнивайте одинаковые режимы при оценке изменений кода. Разница между режимами показывает вклад дополнительных тестов.
 
+## Провайдеры в серверном режиме
+
+Команда `node test/providers.mjs` проверяет шифрование, допустимые адреса, наследование, ограничения токенов и разбор потока SSE. Вариант `node test/providers.mjs --live` требует базу локальной установки и её служебные секреты. Сценарий создаёт отдельную схему PostgreSQL, очередь и тестовый HTTP API на случайных локальных портах. Он проверяет выдачу и отзыв доступа, сохранение ключа, подмену ID модели, ответ с ошибкой и учёт токенов, затем удаляет свою схему. Реальные модели не нужны.
+
+Проверка ролей и браузерной панели описана в [руководстве по многопользовательскому режиму](Multiuser.ru.md#резервирование-и-проверки).
+
 ## Running tests in English
 
 Install the tools above, then run `node test/coverage.mjs local` for the host checks. Use `browser` for the Chrome approval flow and `integration` for two disposable Docker projects, including a real worker build and the DSH plugin with a local mock provider. No LLM is required. Build the standard images first. An optional `TEST_IMAGE_PREFIX` selects separate test tags. Set `TEST_APT=1` for the extra Graphviz package check. Docker builds may need internet access.

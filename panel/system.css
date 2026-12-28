@@ -21,6 +21,17 @@
 .sys-stack input:not([type=checkbox]),.sys-stack select{display:block;width:100%;margin-top:4px}
 .sys-info{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:14px 0;padding:13px 18px;flex-wrap:wrap}
 .sys-info .hint{margin:0}
+.llm-model{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.llm-model .grow{min-width:0;flex-basis:200px}
+.llm-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px}
+.llm-options{max-height:40vh;overflow:auto;overflow-wrap:anywhere;margin-top:0}
+.llm-options input{flex-shrink:0}
+.llm-pick select{width:100%;margin-top:7px}
+.llm-warn{color:#8f4603;background:#fff5e3;padding:10px 12px;border-radius:9px}
+.llm-options label:has(input:disabled){opacity:.55}
+.llm-usage{overflow:auto;min-width:0}
+.llm-usage td:not(:first-child),.llm-usage th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.llm-usage td:first-child{min-width:175px;max-width:320px;overflow-wrap:anywhere}
 .sys-account{display:flex;align-items:center;gap:6px;margin-bottom:8px}
 .sys-account .project{margin-bottom:0;min-width:0}
 .sys-account .icon{flex-shrink:0}

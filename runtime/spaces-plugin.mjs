@@ -99,6 +99,10 @@ export function apply(ctx){
   })
   ctx.on('llm-pi-ai/request-headers',(request,headers,next)=>{
     const id=request.sessionId
+    if(request.provider==='strata'&&process.env.BOX_SHARED_SKILLS){
+      const scope=id&&current.has(id)?{key:current.get(id),sessionId:id}:{}
+      headers.set('x-harness-scope',Buffer.from(JSON.stringify(scope)).toString('base64url'))
+    }
     if(request.provider==='strata' && !request.purpose && id && current.has(id)){
       const {profile}=prefs.scope(current.get(id),id)
       if(profile!=='default')headers.set('x-sandbox-sampling',Buffer.from(JSON.stringify(sampling(profile))).toString('base64url'))

@@ -8,6 +8,7 @@ import {authentication,createUser} from './auth.mjs'
 import {authorize,owned} from './access.mjs'
 import {harnessProxy} from './harness-proxy.mjs'
 import {modelQueue} from './model-queue.mjs'
+import {providerRegistry,effective} from './providers.mjs'
 import {lifecycle,info} from './projects.mjs'
 import {candidate,releaseAction} from './catalog.mjs'
 import {publishIndex,uploadSkill,changeSkill} from './skills.mjs'
@@ -34,13 +35,14 @@ async function body(req,zip=false){
   }
   const bytes=Buffer.concat(parts)
   if(zip)return bytes
-  const obj=JSON.parse(bytes.toString())
+  let obj
+  try{obj=JSON.parse(bytes.toString())}catch{requireThat(false,'Проверьте формат JSON',400)}
   requireThat(obj&&typeof obj==='object'&&!Array.isArray(obj),'Нужен объект',400)
   return obj
 }
 const safeUser=u=>({login:u.login,role:u.role,project:u.project,csrf:u.csrf,mustChange:u.must_change})
 const assets=new Map(resources)
-for(const name of ['session-ui.js','admin-ui.js','system.css'])assets.set('/'+name,[name,name.endsWith('css')?'text/css':'text/javascript'])
+for(const name of ['session-ui.js','admin-ui.js','provider-ui.js','system.css'])assets.set('/'+name,[name,name.endsWith('css')?'text/css':'text/javascript'])
 function serveAsset(req,res,base,settings){
   const [file,type]=assets.get(req.url)
   const doc=file.startsWith('../')
@@ -66,12 +68,14 @@ export async function start(settings){
     for(const [sid,v] of files)if(v.id===id&&(!token||sid===token))files.delete(sid)
   })
   const proxy=harnessProxy(settings,auth,db)
-  const queue=modelQueue(db,settings.modelPort,settings.modelListen)
+  const models=providerRegistry(db)
+  const queue=modelQueue(db,settings.modelPort,settings.modelListen,models)
   const life=lifecycle(db,settings,queue,proxy,key=>[...files.values()].some(v=>v.key===key&&v.manager.busy()))
   let building=false,changingSkills=false
   async function admin(user,data){
     const {action,id}=data
     requireThat(user.role==='admin')
+    if(action?.startsWith('llm'))return models.admin(user,data)
     if(action==='list'){
       const users=await db.query('SELECT u.id,u.login,u.role,u.disabled,u.last_login,p.key,p.tools,p.status,p.desired,p.applied,p.deadline,p.error FROM users u LEFT JOIN projects p ON p.owner_id=u.id ORDER BY u.login')
       const releases=await db.query('SELECT * FROM releases ORDER BY id DESC')
@@ -136,13 +140,26 @@ export async function start(settings){
     const row=await info(db,key)
     requireThat(row&&!row.disabled)
     const {action}=data
+    if(action==='llmCatalog')return models.catalog(user.id)
+    if(action==='llmChoose'){
+      const {input}=data
+      requireThat(input&&typeof input==='object'&&data.confirm===true)
+      if(input.key!==undefined){
+        const spaces=await spaceAction(key,{action:'list'})
+        const ws=spaces.spaces.find(s=>s.key===input.key)
+        requireThat(ws&&(!input.sessionId||ws.chats.some(c=>c.id===input.sessionId)),'Нет такого диалога или области',404)
+      }
+      return models.choose(user.id,input)
+    }
     if(action==='overview'){
+      const catalogModels=await models.catalog(user.id)
+      const projectModel=catalogModels.models.find(m=>m.id===effective(catalogModels))
       const result=await dispatch(data)
       const version=planFor(key)
       const catalog=Object.keys(row.manifest.images).filter(k=>!['gateway','harness'].includes(k))
       result.rows=result.rows.filter(r=>['gateway','harness',...result.boxes.map(b=>b.box+'-tools')].includes(r.service))
       return {...result,up:result.up&&row.status==='ready',error:row.error||result.error,
-        system:{status:row.status,applied:row.applied,desired:row.desired,deadline:row.deadline,
+        system:{projectModel:projectModel??null,status:row.status,applied:row.applied,desired:row.desired,deadline:row.deadline,
           tools:version.tools,catalog,maxTools:settings.maxTools,queue:queue.stats(key),busy:life.busy(key)}}
     }
     if(action==='operation'){

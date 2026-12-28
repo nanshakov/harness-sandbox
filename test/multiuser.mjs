@@ -40,11 +40,29 @@ if(process.argv.includes('--live')){
     await request('/api',null,{action:'overview'},401)
     await request('/api',user,{action:'overview',project:user.project},403,{origin:'https://invalid.example'})
     await request('/admin',user,{action:'list'},403)
+    await request('/admin',user,{action:'llmList'},403)
+    const registry=await request('/admin',admin,{action:'llmList'})
+    assert.ok(registry.providers.some(p=>p.id==='strata'))
+    assert.ok(registry.providers.every(p=>!('credential' in p)))
+    await api(user,'llmCatalog',{project:admin.project},404)
+    const choices=await api(user,'llmCatalog')
+    assert.ok(choices.models.every(m=>!('url' in m)&&!('credential' in m)))
+    await api(user,'llmChoose',{confirm:true,input:{model:'unauthorized'}},403)
     await request('/admin',admin,{action:'list'})
     await api(user,'operation',{id:crypto.randomUUID()},404)
     await api(admin,'overview',{project:user.project},404)
     await api(user,'save',{key:'limits',confirm:true},403)
     await api(user,'spaces',{input:{action:'inbox'}},403)
+    // Login schedules a cold start. File operations return 409 while either stack is starting.
+    for(const u of [admin,user]){
+      const deadline=Date.now()+300000
+      for(;;){
+        const info=await api(u,'overview')
+        if(!info.system.busy&&info.up)break
+        assert.ok(info.system.status!=='failed'&&Date.now()<deadline,info.error||'Project not ready')
+        await new Promise(resolve=>setTimeout(resolve,2000))
+      }
+    }
     await request('/files',user,{project:admin.project,action:'list',box:'harness',parts:[]},404)
     await request('/upload',user,{},404,{'x-destination':encodeURIComponent(JSON.stringify({project:admin.project}))})
     await request('/skill-zip',admin,{},404,{'x-project':user.project})

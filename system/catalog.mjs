@@ -28,6 +28,16 @@ async function inspect(name,image,config={}){
   await docker(['run','--rm','--pull=never','--network=none','--read-only','--cap-drop=ALL','--entrypoint',binary,image,'--check','/opt/box/'+script+'.mjs'])
   return {image,id,config}
 }
+// Upgrade the panel protocol without reinstalling DSH or rebuilding user tools.
+async function updateAdapters(manifest,code){
+  for(const name of ['harness','gateway']){
+    const base=manifest.images[name]
+    const image=tagFor(name,code)
+    const files=name==='harness'?'runtime/space-settings.mjs runtime/spaces-plugin.mjs runtime/agent.mjs':'runtime/gateway.mjs'
+    await build(['-f','-','--pull=false','-t',image],'FROM '+base.image+'\nCOPY '+files+' /opt/box/\n')
+    manifest.images[name]=await inspect(name,image,base.config)
+  }
+}
 export async function registerCurrent(db,fresh=false){
   if(await db.one('SELECT id FROM releases LIMIT 1'))throw Error('Каталог уже инициализирован')
   const environments=JSON.parse(readFileSync(join(root,'environments.json'),'utf8'))
@@ -56,13 +66,7 @@ export async function registerCurrent(db,fresh=false){
     return
   }
   const base=structuredClone(manifest)
-  // Keep the original release, layering only the shared provider and queue adapter.
-  for(const name of ['harness','gateway']){
-    const image=tagFor(name,code+'-server')
-    const files=name==='harness'?'runtime/space-settings.mjs':'runtime/gateway.mjs'
-    await build(['-f','-','--pull=false','-t',image],'FROM '+base.images[name].image+'\nCOPY '+files+' /opt/box/\n')
-    manifest.images[name]=await inspect(name,image)
-  }
+  await updateAdapters(manifest,code+'-server')
   await db.transaction(async q=>{
     await q("INSERT INTO releases(manifest,title,status) VALUES($1,'Исходные локальные образы','blocked'),($2,'Базовый серверный выпуск','active')",[base,manifest])
   })
@@ -70,8 +74,13 @@ export async function registerCurrent(db,fresh=false){
 export async function candidate(db,user,{target,source,title,defaults,clean=true,upgrade=false}){
   const {manifest}=await db.one("SELECT manifest FROM releases WHERE status='active'")
   requireThat(typeof title==='string'&&title.trim()&&title.length<=90,'Требуется название выпуска',400)
-  const names=target==='all'?Object.keys(manifest.images):target==='template'?[]:[target]
+  const names=target==='all'?Object.keys(manifest.images):['template','@server'].includes(target)?[]:[target]
   const code='r-'+randomUUID()
+  if(target==='@server'){
+    requireThat(!upgrade&&!clean,'Для обновления адаптеров снимите флаги чистой сборки и обновления пакетов',400)
+    await checkImages(manifest)
+    await updateAdapters(manifest,code)
+  }
   for(const name of names){
     const builtin=builtins.includes(name)
     requireThat(builtin||(typeof name==='string'&&workerName(name)&&!['template','all','constructor','prototype'].includes(name)),'Недопустимое имя образа',400)

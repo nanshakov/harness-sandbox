@@ -1,6 +1,7 @@
 import {requireThat} from './db.mjs'
 
 const allowed=new Set([
+  'llmCatalog','llmChoose',
   'overview','operation','start','stop','apply','open','tools','blocks','spaces',
   'jobs','history','run','status','search','packages','browserAction','cancel','retry',
   'logs','stdout','stderr','jobStatus','cleanup','settings','save',
