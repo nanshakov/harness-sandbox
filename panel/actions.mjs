@@ -281,7 +281,7 @@ export async function dispatch({project,action,...data},stop,mobile) {
     case 'listPaths': return (await import('./paths.mjs')).listPaths(data)
     case 'mobile': return mobile.handle(project,composeName(project),data)
     case 'spaces': {
-      ensure(data.input && ['list','create','chat','profile','skill','version','revoke','inspect','inbox'].includes(data.input.action))
+      ensure(data.input && ['list','create','chat','deleteChat','deleteSpace','profile','skill','version','revoke','inspect','inbox'].includes(data.input.action))
       if(!['list','inspect'].includes(data.input.action))ensure(data.confirm===true,'Подтвердите действие')
       return (await import('../spaces.mjs')).spaceAction(project,data.input)
     }

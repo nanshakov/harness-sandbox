@@ -70,7 +70,9 @@ export async function start(settings){
   const proxy=harnessProxy(settings,auth,db)
   const models=providerRegistry(db)
   const queue=modelQueue(db,settings.modelPort,settings.modelListen,models)
-  const life=lifecycle(db,settings,queue,proxy,key=>[...files.values()].some(v=>v.key===key&&v.manager.busy()))
+  const deleting=new Set()
+  const transferring=key=>[...files.values()].some(v=>v.key===key&&v.manager.busy())
+  const life=lifecycle(db,settings,queue,proxy,key=>deleting.has(key)||transferring(key))
   let building=false,changingSkills=false
   async function admin(user,data){
     const {action,id}=data
@@ -140,6 +142,7 @@ export async function start(settings){
     const row=await info(db,key)
     requireThat(row&&!row.disabled)
     const {action}=data
+    if(action==='spaces'||action==='llmChoose')requireThat(!deleting.has(key),'Выполняется удаление. Обновите список чуть позже.',409)
     if(action==='llmCatalog')return models.catalog(user.id)
     if(action==='llmChoose'){
       const {input}=data
@@ -194,6 +197,17 @@ export async function start(settings){
     }
     if(!['jobs','history','snapshotList','spaces'].includes(action)||data.input?.action&&data.input.action!=='list'){
       await db.query('UPDATE projects SET last_active=now() WHERE key=$1',[key])
+    }
+    if(action==='spaces'&&['deleteSpace','deleteChat'].includes(data.input?.action)){
+      const {input}=data
+      requireThat(!deleting.has(key)&&!transferring(key),'Дождитесь окончания операции с файлами',409)
+      deleting.add(key)
+      try{
+        const result=await dispatch(data)
+        await db.query('DELETE FROM llm_choices WHERE owner=$1 AND workspace=$2 AND ($3 OR chat=ANY($4::text[]))',
+          [user.id,input.key,input.action==='deleteSpace',result.removed])
+        return result
+      }finally{deleting.delete(key)}
     }
     const result=await dispatch(data)
     if(action==='packageInfo')result.availableProfiles=Object.keys(row.manifest.images)
@@ -250,6 +264,7 @@ export async function start(settings){
       return send(await spaceAction(key,{action:'install',data:(await body(req,true)).toString('base64')}))
     }
     if(['/files','/upload'].includes(path)){
+      requireThat(!deleting.has(user.project),'Выполняется удаление',409)
       const data=path==='/files'?await body(req):JSON.parse(decodeURIComponent(req.headers['x-destination']))
       const key=owned(user,data.project)
       const cmd=path==='/files'?data.action:'upload'

@@ -33,7 +33,7 @@ async function updateAdapters(manifest,code){
   for(const name of ['harness','gateway']){
     const base=manifest.images[name]
     const image=tagFor(name,code)
-    const files=name==='harness'?'runtime/space-settings.mjs runtime/spaces-plugin.mjs runtime/agent.mjs':'runtime/gateway.mjs'
+    const files=name==='harness'?'runtime/space-settings.mjs runtime/spaces-plugin.mjs runtime/space-delete.mjs runtime/space-command.mjs runtime/agent.mjs':'runtime/gateway.mjs'
     await build(['-f','-','--pull=false','-t',image],'FROM '+base.image+'\nCOPY '+files+' /opt/box/\n')
     manifest.images[name]=await inspect(name,image,base.config)
   }

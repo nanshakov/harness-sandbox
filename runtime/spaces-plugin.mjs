@@ -7,9 +7,11 @@ import { listen } from './relay.mjs'
 import { home, validKey, validSession, spaceOf, prepare, suffix } from './space-paths.mjs'
 import { settings } from './space-settings.mjs'
 import { sampling } from './generation.mjs'
+import { workspaceDeletion } from './space-delete.mjs'
 
 export const name='harness-spaces'
-export const inject=['workspaceRegistry','sessionController','sandboxPolicy','skills','commands']
+export const inject=['workspaceRegistry','sessionController','sandboxPolicy','skills','commands',
+  'agentLoop','sessions','sessionPersistence','sessionProjectionCache']
 const templates={
   'AGENTS.md':'Use relative paths in this workspace. Check TASKS.md and HANDOFF.md for relevant decisions. Never overwrite another task’s work without checking.',
   'ARCHITECTURE.md':'# Architecture\n',
@@ -30,6 +32,7 @@ function handoff(key,id,text){
 
 export function apply(ctx){
   const prefs=settings()
+  const deletion=process.env.DSH_HOME==='/home/node/.dsh'?workspaceDeletion(ctx,prefs,boxes):null
   const keyOf=path=>path===home ? '' : spaceOf(path)||undefined
   const list=()=>ctx.workspaceRegistry.list().filter(ws=>{
     const key=keyOf(ws.path)
@@ -55,6 +58,11 @@ export function apply(ctx){
   async function handle(input){
     const {action,key,sessionId}=input
     if(action==='inspect')return {body:prefs.inspect(input.id)}
+    if(action==='deleteChat'||action==='deleteSpace'){
+      const {items}=await ctx.sessionController.list({},new AbortController().signal)
+      const removed=await deletion.remove(input,find(key),items)
+      return {...await summary(),removed}
+    }
     if(action==='create'){
       if(!validKey(key)||find(key))throw Error('Задайте уникальный ключ области из a–z, цифр и дефиса')
       const label=title(input.title||key)
@@ -87,6 +95,7 @@ export function apply(ctx){
     const {cwd,id}=agent.session.header
     const key=keyOf(cwd)
     if(key===undefined)return
+    deletion?.guard(key,id)
     if(key){
       prepare(key,boxes)
       for(const path of [home+'/.envtool',...boxes.map(box=>home+'/tools/'+box+suffix(key))]){

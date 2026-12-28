@@ -1,7 +1,10 @@
 import { spawn } from 'node:child_process'
 import { join,resolve } from 'node:path'
 import { readdirSync,lstatSync,mkdirSync,readFileSync } from 'node:fs'
-import { composeName,projectPattern } from './snapshots/state.mjs'
+import { composeName,projectPattern,state,locked } from './snapshots/state.mjs'
+import { fileVolume } from './snapshots/docker.mjs'
+import { docker } from './system/host.mjs'
+import { validKey } from './runtime/space-paths.mjs'
 import { readLimits } from './runtime/limits.mjs'
 
 const validFile=file=>typeof file==='string' && !/[\\/:<>?"*|\x00-\x1f]/.test(file) && /\.zip$/i.test(file)
@@ -22,8 +25,9 @@ function zip(file,L){
 }
 export function exchange(container,input,L=readLimits()){
   return new Promise((ok,fail)=>{
-    const task=spawn('docker',['exec','-i',container,'node','/opt/box/space-command.mjs'],
-      {windowsHide:true,timeout:L.statusSeconds*1000,stdio:['pipe','pipe','ignore']})
+    const deleting=['deleteSpace','deleteChat'].includes(input.action)
+    const task=spawn('docker',['exec','-i',container,'node','/opt/box/space-command.mjs',...(deleting?['--delete']:[])],
+      {windowsHide:true,timeout:(deleting?Math.max(300,L.composeSeconds):L.statusSeconds)*1000,stdio:['pipe','pipe','ignore']})
     const parts=[]
     task.stdout.on('data',chunk=>parts.push(chunk))
     task.on('error',fail)
@@ -39,6 +43,40 @@ export function exchange(container,input,L=readLimits()){
     task.stdin.end(JSON.stringify(input))
   })
 }
+// A disconnected tool keeps its work volume but no longer mounts it in Harness.
+// Only touch this project's current work volumes, never older snapshot generations.
+async function deleteArea(project,container,input,L){
+  if(!validKey(input.key))throw Error('Корневую область удалить нельзя')
+  const {spaces,boxes}=await exchange(container,{action:'list'},L)
+  if(!spaces.some(ws=>ws.key===input.key&&ws.id&&ws.id===input.workspaceId))throw Error('Область изменилась. Обновите список.')
+  const group=composeName(project)
+  const names=(await docker(['volume','ls','--filter','label=com.docker.compose.project='+group,'--format','{{.Name}}'])).split(/\r?\n/)
+  const volumes=state(project).volumes
+  const mounts=[]
+  let image
+  for(const name of names){
+    if(!name.startsWith(group+'_'))continue
+    const box=Object.keys(volumes).find(k=>volumes[k]===name)??/^([a-z][a-z0-9-]{0,30})-work$/.exec(name.slice(group.length+1))?.[1]
+    if(!box||box==='harness'||boxes.includes(box)||volumes[box]&&volumes[box]!==name)continue
+    image=await fileVolume(group,box,name)
+    mounts.push('--mount','type=volume,source='+name+',target=/workers/'+box+',volume-nocopy')
+  }
+  const result=await exchange(container,input,L)
+  if(mounts.length){
+    try{
+      await docker(['run','--rm','--pull=never','--network=none','--read-only','--cap-drop=ALL','--user=1000:1000',
+        '--security-opt=no-new-privileges',...mounts,'--entrypoint=/usr/local/bin/node',image,'-e',`
+          const fs=require('node:fs')
+          for(const box of fs.readdirSync('/workers')){
+            const dir='/workers/'+box+'/spaces/'+process.argv[1]
+            if(!fs.existsSync(dir))continue
+            if(fs.realpathSync(dir)!==dir||!fs.lstatSync(dir).isDirectory())throw Error('Invalid workspace')
+            fs.rmSync(dir,{recursive:true})
+          }`,'--',input.key],300000)
+    }catch{result.warning='Область удалена. Не удалось очистить файлы отключённых окружений.'}
+  }
+  return result
+}
 export async function spaceAction(project,input){
   if(typeof project!=='string'||!projectPattern.test(project))throw Error('Недопустимый проект')
   const L=readLimits()
@@ -47,7 +85,8 @@ export async function spaceAction(project,input){
     if(!names.includes(input.file))throw Error('Выберите ZIP из входящей папки проекта')
     input={action:'install',data:zip(join(folder,input.file),L)}
   }
-  const result=await exchange(composeName(project)+'-harness-1',input,L)
+  const container=composeName(project)+'-harness-1'
+  const result=input.action==='deleteSpace'?await locked(()=>deleteArea(project,container,input,L)):await exchange(container,input,L)
   return {...result,folder,names,maxZip:L.skillZipMiB,titleLimit:L.spaceTitleChars}
 }
 export async function spacesCli(project,[action='list',first,second,...rest]){

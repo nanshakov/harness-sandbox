@@ -2,6 +2,7 @@ export function spacePanel(ui){
   const {page,esc,btn,opt,tag,hint,section,blank,label,api,token,dialog,close,notice,go,error,confirmAction,isDialog}=ui
   const $=s=>document.querySelector(s)
   const button=(text,action,icon='',cls='',value='')=>btn(text,'space:'+action,icon,cls,value)
+  const remove=(action,id,title,text)=>'<button type="button" class="clean ws-delete" data-do="space:'+action+'" data-val="'+esc(id)+'" title="'+esc(title)+'" aria-label="'+esc(title)+'">'+ui.ico('trash-2')+esc(text)+'</button>'
   const profileName=p=>typeof p==='object'?'Свой профиль':({default:'Как в модели',code:'Код',dialog:'Диалог',auto:'Наследовать'})[p]
   const profileLabel={temperature:'Температура',top_p:'Top P',top_k:'Top K',min_p:'Min P',repetition_penalty:'Штраф за повторение',presence_penalty:'Штраф за присутствие',frequency_penalty:'Частотный штраф'}
   let project,d,key,sessionId,tab='chats',live,busy=false,models
@@ -28,12 +29,14 @@ export function spacePanel(ui){
     if(!ws)return '<div class="card pad"><h2>Начните с рабочей области</h2>'+hint('Создайте общую папку для связанных задач. Каждый диалог получает свою историю, файлы остаются доступны следующим чатам.')+button('Создать область','create','plus','primary')+'</div>'
     return '<div class="card pad ws-detail"><div class="row"><div class="grow"><h2>'+esc(ws.title)+'</h2><code>'+esc(ws.path)+'</code></div>'+
       button('Новый диалог','chat','plus','primary')+'</div>'+hint('Новый чат начнётся с чистой историей в этой папке. Для передачи решений между чатами используйте /handoff и откройте HANDOFF.md в следующем чате.')+
-      '<div class="row">'+button('Файлы Harness','files','folders','','harness')+d.boxes.map(box=>button(label(box),'files','','',box)).join('')+'</div></div>'+
+      '<div class="row">'+button('Файлы Harness','files','folders','','harness')+d.boxes.map(box=>button(label(box),'files','','',box)).join('')+
+      (ws.key?'<span class="grow"></span>'+remove('deleteSpace',ws.id,'Безвозвратно удалить область «'+ws.title+'», все её диалоги и файлы','Удалить область'):'')+'</div></div>'+
       section('Диалоги',button('Задания области','jobs','list-checks','subtle')+button('Журнал','history','history','subtle'),ws.chats.length)+
       '<div class="card">'+(ws.chats.map(chat=>'<div class="pad ws-chat"><div class="grow"><b>'+esc(chat.title)+'</b><small>'+esc(chat.id)+'</small>'+
         (models?modelSummary(ws.key,chat.id):'')+'</div><div class="row">'+
         button('Навыки · '+chat.enabled.length,'skills','','',chat.id)+button(profileName(chat.profile),'profile','settings-2','',chat.id)+
-        button('Задания','jobs','list-checks','subtle',chat.id)+button('Журнал','history','history','subtle',chat.id)+'</div></div>').join('')||
+        button('Задания','jobs','list-checks','subtle',chat.id)+button('Журнал','history','history','subtle',chat.id)+
+        remove('deleteChat',chat.id,'Безвозвратно удалить диалог «'+chat.title+'»','Удалить')+'</div></div>').join('')||
         blank('Здесь появятся диалоги этой области. Создайте первый диалог.'))+'</div>'+
       hint('Откройте Harness и выберите диалог в этой области. В уже открытой вкладке может понадобиться обновление. Одновременная правка одного файла из двух чатов может привести к потере изменений.')
   }
@@ -121,6 +124,8 @@ export function spacePanel(ui){
     if(busy)return
     const valid=live
     busy=true
+    const deleting=input.action==='deleteSpace'||input.action==='deleteChat'
+    if(deleting)for(const el of page.querySelectorAll('.ws-page button,.ws-page select'))el.disabled=true
     try{
       let next
       if(upload){
@@ -132,10 +137,21 @@ export function spacePanel(ui){
       d=next
       if(input.action==='create'){key=input.key;sessionId=undefined;tab='chats';store()}
       if(input.action==='chat')sessionId=next.created
+      if(deleting){
+        if(input.action==='deleteSpace'){key='';store()}
+        sessionId=undefined
+        if(models)models.choices=models.choices.filter(c=>c.workspace!==input.key||(input.action==='deleteChat'&&c.chat!==input.sessionId))
+        render()
+        notice(next.warning||(input.action==='deleteSpace'?'Область, её диалоги и файлы удалены':'Диалог удалён. Общие файлы сохранены.'))
+        return
+      }
       close()
       render()
       if(input.action!=='list')notice(next.created?'Диалог создан. Выберите его в Harness.':next.installed?'Навык добавлен в реестр':'Сохранено')
-    }finally{busy=false}
+    }finally{
+      busy=false
+      if(deleting&&valid())for(const el of page.querySelectorAll('.ws-page button,.ws-page select'))el.disabled=false
+    }
   }
   function bindUpload(){
     const drop=$('#ws-drop')
@@ -154,6 +170,8 @@ export function spacePanel(ui){
   }
   async function click(action,value){
     const ws=current()
+    if(action==='deleteSpace'&&ws?.key&&ws.id===value)return save({action,key:ws.key,workspaceId:ws.id})
+    if(action==='deleteChat'&&ws?.chats.some(c=>c.id===value))return save({action,key:ws.key,sessionId:value})
     if(action==='saveModel'){
       const id=$('#ws-model').value
       const selected=id?models.models.find(m=>m.id===id):selection().inherited

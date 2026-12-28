@@ -53,5 +53,46 @@ export async function testSpaces(container) {
   assert.equal(tool(...active,'jobs').length,1)
   assert.equal(tool('--space',key,'--session',b,'jobs').length,0)
   assert.equal(tool('logs',bg.id).stdout.trim(),'/work/spaces/report')
-  console.log('OK · native DSH chats, workspace files, jobs, skill and generation inheritance')
+  const temp='disposable'
+  const created=await call({action:'create',key:temp})
+  const ws=created.spaces.find(s=>s.key===temp)
+  const first=(await call({action:'chat',key:temp,title:'Первый'})).created
+  const second=(await call({action:'chat',key:temp,title:'Второй'})).created
+  await call({action:'profile',key:temp,value:'dialog'})
+  await call({action:'profile',key:temp,sessionId:first,value:'code'})
+  const drop={action:'deleteSpace',key:temp,workspaceId:ws.id}
+  await assert.rejects(call({...drop,key:''}))
+  await assert.rejects(call({...drop,key:'../report'}))
+  await assert.rejects(call({...drop,workspaceId:row.id}))
+  await assert.rejects(call({action:'deleteChat',key:temp,sessionId:a}))
+  const shared=ws.path+'/tools/node/shared.txt'
+  run('touch',shared)
+  const del={action:'deleteChat',key:temp,sessionId:first}
+  const task=tool('--space',temp,'--session',first,'run','--background','node','sleep','--','2')
+  await assert.rejects(call(del),/заданий/)
+  await assert.rejects(call(drop),/заданий/)
+  tool('wait',task.id)
+  const after=await call(del)
+  assert.deepEqual(after.spaces.find(s=>s.key===temp).chats.map(c=>c.id),[second])
+  await assert.rejects(call(del))
+  run('test','-f',shared)
+  run('ln','-s',row.path,ws.path+'/outside')
+  const removed=await call(drop)
+  assert.ok(!removed.spaces.some(s=>s.key===temp))
+  run('test','!','-e',ws.path)
+  run('test','!','-e','/home/node/workspace/tools/node/spaces/'+temp)
+  run('test','-f',row.path+'/tools/node/share.txt')
+  for(const id of [first,second]){
+    run('test','!','-e','/home/node/.dsh/sessions/--home-node-workspace-spaces-'+temp+'--/'+id)
+    run('test','!','-e','/home/node/.dsh/storages/session_projcache/sessions/'+id+'.json')
+  }
+  const replacement=(await call({action:'create',key:temp})).spaces.find(s=>s.key===temp)
+  assert.equal(replacement.profile,'default')
+  assert.deepEqual(replacement.chats,[])
+  await assert.rejects(call(drop))
+  await call({...drop,workspaceId:replacement.id})
+  const rootChat=(await call({action:'chat',key:'',title:'Временный чат'})).created
+  const rootAfter=await call({action:'deleteChat',key:'',sessionId:rootChat})
+  assert.ok(rootAfter.spaces.some(s=>s.key===''&&!s.chats.some(c=>c.id===rootChat)))
+  console.log('OK · native DSH chats, workspace files, jobs, settings and permanent deletion')
 }

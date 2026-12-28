@@ -88,6 +88,10 @@ button.listrow:hover{background:#f9f9ff;border-color:#ebedf2}
 .envrow{grid-template-columns:1.16fr .88fr .65fr 1.06fr 18px}
 .jobrow{grid-template-columns:1fr .8fr .87fr .9fr 18px}
 .service{grid-template-columns:1fr .85fr 1.6fr}
+.service small,.env-container code{display:block;color:var(--muted);margin-top:4px}
+.env-container{padding:12px 15px;margin-bottom:16px;border:1px solid var(--line);border-radius:10px;background:#fafbfe}
+.env-container .row{flex-wrap:wrap}
+.env-container code{font-size:12px}
 .listrow>svg{color:#8e95a6}
 .logo{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9px;background:#f0edff;color:var(--accent)}
 .logo svg{width:21px;height:21px}

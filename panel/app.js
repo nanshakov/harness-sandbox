@@ -89,10 +89,25 @@ function rowState(r){
  return tag('Работает')
 }
 const envOptions=()=>state.boxes.map(b=>opt(b.box,label(b.box),selected)).join('')
+const worker=box=>state.rows.find(s=>s.service===box+'-tools')
+function uptime(r){
+ if(r?.state!=='running')return ''
+ const value=r.status.replace(/^Up /,'').replace(/ \([^)]*\)$/,'')
+ return value.replace(/^Less than a second$/,'< 1 с').replace(/^About (?:an? )?/,'≈ 1 ')
+   .replace(/seconds?$/,'с').replace(/minutes?$/,'мин').replace(/hours?$/,'ч')
+   .replace(/days?$/,'дн.').replace(/weeks?$/,'нед.').replace(/months?$/,'мес.').replace(/years?$/,'г.')
+}
+function containerInfo(box){
+ const r=worker(box)
+ if(!r)return hint('Контейнер пока не создан или Docker недоступен.')
+ return '<div class="env-container"><div class="row"><b>'+esc(r.service)+'</b>'+rowState(r)+
+  (uptime(r)?'<span class="muted">Время работы · '+esc(uptime(r))+'</span>':'')+'</div>'+
+  '<code>'+esc(r.container)+'</code></div>'
+}
 function envTable(){
  return '<div class="card"><div class="labels envrow"><span>Окружение</span><span>Состояние</span><span>Команды</span><span>Рабочая папка</span></div>'+
  (state.boxes.map(b=>{
- const r=state.rows.find(s=>s.service===b.box+'-tools')
+ const r=worker(b.box)
  const known=Object.hasOwn(titles,b.box)
  return '<button class="listrow envrow" data-do="env" data-val="'+esc(b.box)+'"><span class="identity"><span class="logo '+(known?b.box:'')+'">'+ico(environmentIcons[b.box]||'box')+'</span>'+esc(label(b.box))+'</span>'+(b.error?tag('Нет ответа','fail'):rowState(r))+'<span>'+esc(b.count??'—')+'</span><code>tools/'+esc(b.box)+'/</code>'+ico('chevron-right')+'</button>'
  }).join('')||blank('Окружения не подключены'))+'</div>'
@@ -198,12 +213,17 @@ function jobTable(rows,historical=false,ops=false){
  }).join('')||blank('Пока нет записей'))
 }
 function environmentsPage(){
- if(account)return '<div class="row">'+btn('Выбрать окружения','configEnv','settings-2','primary')+btn('Программы','go','package','','programs')+'</div>'+section('Подключённые окружения')+envTable()+section('Службы Docker')+services()
- return '<div class="row">'+btn('Программы','go','package','','programs')+btn('Найти пакет Kali','packages','package-search')+btn('Настроить окружения','configEnv','settings-2')+btn('Собрать всё','build','package')+btn('Применить к проекту','start','refresh-cw')+'</div>'+
- section('Подключённые окружения')+envTable()+section('Службы Docker',btn('Состояние','status','activity','subtle'))+services()
+ const controls=account?btn('Выбрать окружения','configEnv','settings-2','primary')+btn('Программы','go','package','','programs'):
+  btn('Программы','go','package','','programs')+btn('Найти пакет Kali','packages','package-search')+btn('Настроить окружения','configEnv','settings-2')+btn('Собрать всё','build','package')+btn('Применить к проекту','start','refresh-cw')
+ const system=state.rows.filter(r=>['harness','gateway'].includes(r.service))
+ return '<div class="row">'+controls+'</div>'+section('Подключённые окружения','',state.boxes.length)+envTable()+
+  section('Системные службы',account?'':btn('Состояние','status','activity','subtle'))+services(system)
 }
-function services(){
- return '<div class="card">'+(state.rows.map(r=>'<div class="listrow service"><b>'+esc(r.service)+'</b>'+rowState(r)+'<span class="muted">'+esc(r.status)+'</span></div>').join('')||blank('Нет созданных контейнеров'))+'</div>'
+function services(rows=state.rows){
+ const roles={harness:'Агент и чат',gateway:'Сеть и подключение к моделям'}
+ return '<div class="card">'+(rows.map(r=>'<div class="listrow service"><div><b>'+esc(r.service)+'</b>'+
+  (Object.hasOwn(roles,r.service)?'<small>'+esc(roles[r.service])+'</small>':'')+'</div>'+rowState(r)+
+  '<span class="muted">'+esc(uptime(r)?'Время работы · '+uptime(r):r.status)+'</span></div>').join('')||blank('Нет созданных контейнеров'))+'</div>'
 }
 const jobActions=()=>'<div class="row">'+btn('Новое задание','newJob','plus','primary')+btn('Найти по ID','findJob','search')+cleanupBtn('jobs')+'</div>'
 function jobForm(box,cmd=''){
@@ -380,6 +400,7 @@ function searchDialog(k,packages=false){
  selected=k
  const items=state.boxes.find(b=>b.box===k)
  dialog(packages?'Пакеты Kali':label(k),hint(packages?'Список из репозитория на момент сборки.':'Рабочая папка tools/'+k+'/ · '+(items?.count??'—')+' команд')+
+ (packages?'':containerInfo(k))+
  '<form id="searchform" class="inline"><input id="query" placeholder="Поиск по названию или описанию" aria-label="Поиск"><button class="primary">'+ico('search')+'Найти</button></form>'+
  (packages?'':'<div class="row field">'+btn('Запустить команду','newJob','play','',k)+(account?'':btn('Пересобрать','build','package','',k))+'</div>')+'<div id="results"></div>',true)
  $('#searchform').onsubmit=e=>{e.preventDefault();search(k,packages).catch(error)}

@@ -111,7 +111,13 @@ export function settings(){
       skill.revoked=!skill.revoked
     })
   }
-  return {bind,scope,change,install,select,revoke,
+  function forget(key,ids){
+    update(({rules})=>{
+      if(key!==undefined)delete rules['space:'+key]
+      for(const id of ids)delete rules['chat:'+id]
+    })
+  }
+  return {bind,scope,change,install,select,revoke,forget,
     inspect:id=>catalogRows().find(item=>item.id===id)?.body,
     list:()=>({project:scope(),presets,ranges,catalog:catalogRows().map(({body,...item})=>item)})}
 }
